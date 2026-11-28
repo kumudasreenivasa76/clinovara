@@ -80,9 +80,10 @@ export function createApp({ registry = createRegistry(), frontendBase = process.
   // Which edition this server is (CLINOVARA_REGION). Loaded by index.html before the app so the website renders the right market on first paint.
   app.get('/api/region.js', (req, res) => {
     // A CDN in front of the app may tell us the visitor's country; the website uses it to pick India or US (US by default).
+    // x-cv-edge is set by the Cloudflare Worker (edge/worker.js) that serves both editions on one address.
     const geo = String(req.get('cf-ipcountry') || req.get('x-vercel-ip-country') || req.get('cloudfront-viewer-country') || req.get('x-country-code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
     const apps = { us: process.env.CLINOVARA_APP_URL_US || '', in: process.env.CLINOVARA_APP_URL_IN || '' };
-    res.type('application/javascript').set('Cache-Control', 'no-cache, private').send(`window.__CV_REGION__=${JSON.stringify(REGION)};window.__CV_GEO__=${JSON.stringify(geo === 'XX' || geo === 'T1' ? '' : geo)};window.__CV_APPS__=${JSON.stringify(apps)};`);
+    res.type('application/javascript').set('Cache-Control', 'no-cache, private').send(`window.__CV_REGION__=${JSON.stringify(REGION)};window.__CV_GEO__=${JSON.stringify(geo === 'XX' || geo === 'T1' ? '' : geo)};window.__CV_APPS__=${JSON.stringify(apps)};window.__CV_EDGE__=${req.get('x-cv-edge') === '1'};`);
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/leads', leadsRoutes); // public website: demo-call requests, no clinic involved

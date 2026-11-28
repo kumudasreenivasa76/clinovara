@@ -1,0 +1,19 @@
+# Cloudflare Worker that serves both Clinovara editions on clinovara.com (see worker.js).
+# Deploy from this folder:  npx wrangler login   then   npx wrangler deploy
+# Requires clinovara.com to be a zone in the same Cloudflare account (nameservers moved from GoDaddy).
+
+name = "clinovara-edge"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# Custom domains: Cloudflare creates the DNS records and certificates for these itself.
+routes = [
+  { pattern = "clinovara.com", custom_domain = true },
+  { pattern = "www.clinovara.com", custom_domain = true },
+]
+
+[vars]
+US_ORIGIN = "https://web-us-production-e0cf16cf.up.railway.app"
+IN_ORIGIN = "https://web-production-f9920c85.up.railway.app"
+# Set to "1" to add an x-cv-region response header showing which app answered and why.
+DEBUG_HEADER = "1"

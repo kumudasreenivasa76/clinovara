@@ -8,6 +8,7 @@
  * Every price a dentist records passes through priceItem(), so the policy is enforced server-side.
  */
 import { bad } from '../lib.js';
+import { REGION_LOCALE, REGION_CURRENCY } from '../region.js';
 
 export function defaultProcedures() {
   const P = (id, name, category, fee, minFee, maxFee, durationMin, keywords, aftercareId = null, quote = true) => ({ id, name, category, fee, minFee, maxFee, durationMin, keywords, aftercareId, quote, active: true });
@@ -63,11 +64,11 @@ export function findProcedure(db, { procedureId = null, procedure = '' } = {}) {
 export function quoteFor(db, text) {
   const pol = feePolicy(db);
   if (!pol.quoteToPatients) return null;
-  const sym = db.settings.locale?.currencySymbol || '₹';
+  const sym = db.settings.locale?.currencySymbol || REGION_CURRENCY;
   const t = String(text || '').toLowerCase();
   const hits = procedures(db).filter((p) => p.active !== false && p.quote !== false && (p.keywords || []).some((k) => t.includes(k)));
   if (!hits.length) return null;
-  const fmt = (n) => `${sym}${Number(n).toLocaleString('en-IN')}`;
+  const fmt = (n) => `${sym}${Number(n).toLocaleString(REGION_LOCALE)}`;
   const lines = hits.slice(0, 3).map((p) => (pol.mode === 'fixed' || !p.minFee || !p.maxFee ? `${p.name}: ${fmt(p.fee)}` : `${p.name}: ${fmt(p.minFee)}–${fmt(p.maxFee)}`));
   return { procedures: hits.slice(0, 3), text: `${lines.join('; ')}. ${pol.quoteNote || ''}`.trim() };
 }

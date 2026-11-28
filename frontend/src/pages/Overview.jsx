@@ -4,9 +4,10 @@ import { get, put } from '../lib/api.js';
 import { fmtMoney } from '../lib/format.js';
 import { Card, Body, usePoll, Seg, useAction } from '../components/ui.jsx';
 import { PageHeader, ApptTable, ActionList, MetricTile, TrendChart, Heatmap, StackBar, HBars, GoalBar, dayKey, longDate } from '../components/dash.jsx';
+import { APP_LOCALE, IS_US, CUR, u } from '../lib/region.js';
 
 const safe = (p, fallback) => p.catch(() => fallback);
-const compact = (v) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(1)}Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `₹${Math.round(v / 1e3)}k` : `₹${Math.round(v)}`);
+const compact = (v) => IS_US ? (v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(v >= 1e5 ? 0 : 1)}k` : `$${Math.round(v)}`) : (v >= 1e7 ? `₹${(v / 1e7).toFixed(1)}Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `₹${Math.round(v / 1e3)}k` : `₹${Math.round(v)}`);
 const STATUS = { completed: 'Completed', scheduled: 'Scheduled', confirmed: 'Confirmed', arrived: 'Arrived', no_show: 'No-show', cancelled: 'Cancelled' };
 const STATUS_TONE = { Completed: 'var(--good)', Scheduled: '#93c5fd', Confirmed: 'var(--accent)', Arrived: '#60a5fa', 'No-show': 'var(--bad)', Cancelled: '#cbd5e1' };
 
@@ -41,7 +42,7 @@ export default function Overview({ branch, locations, me }) {
     ];
     return (
       <>
-        <PageHeader title="Overview" sub={`${longDate()} · ${branchName || 'All branches'}`} />
+        <PageHeader title="Overview" sub={`${longDate()} · ${branchName || u('All offices', 'All branches')}`} />
         <Card title="Get started">
           <Body className="col gap-12">
             <div className="small muted">Your clinic is live. Do these in any order. Your numbers, charts and marketing results appear here as soon as you have patients and appointments.</div>
@@ -71,7 +72,7 @@ export default function Overview({ branch, locations, me }) {
 
   return (
     <>
-      <PageHeader title="Overview" sub={`${longDate()} · ${branchName || 'All branches'}`}
+      <PageHeader title="Overview" sub={`${longDate()} · ${branchName || u('All offices', 'All branches')}`}
         actions={<><Seg value={days} onChange={setDays} options={[{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]} /><a className="btn" href="#/patients"><IconUserPlus size={16} />Add patient</a><a className="btn primary" href="#/schedule"><IconCalendarPlus size={16} />New appointment</a></>} />
 
       <div className="mgrid">
@@ -95,8 +96,8 @@ export default function Overview({ branch, locations, me }) {
               <div><div className="goal-big">{compact(g.collected)} <span className="muted">of {compact(g.target)}</span></div><div className="small muted">{Math.round((g.collected / g.target) * 100)}% · day {g.dayOfMonth} of {g.daysInMonth}</div></div>
               <GoalBar collected={g.collected} target={g.target} dayOfMonth={g.dayOfMonth} daysInMonth={g.daysInMonth} />
               <div className="small">{onPace ? <span className="delta up"><IconCheck size={13} /> On pace</span> : <span className="delta down">Behind pace</span>} <span className="muted">Projected month end {compact(g.projected)}</span></div>
-            </>) : <div className="small muted">Set a revenue target for {new Date().toLocaleDateString('en-IN', { month: 'long' })} to track pace and a month-end projection. Collected so far: <b>{compact(g.collected)}</b>.</div>}
-            <div className="row gap-6"><input className="input" type="number" min="0" placeholder={g.target ? `Target (${g.target})` : 'Monthly target in ₹'} value={target} onChange={(e) => setTarget(e.target.value)} /><button className="btn" disabled={busy || !target} onClick={saveTarget}>Save</button></div>
+            </>) : <div className="small muted">Set a revenue target for {new Date().toLocaleDateString(APP_LOCALE, { month: 'long' })} to track pace and a month-end projection. Collected so far: <b>{compact(g.collected)}</b>.</div>}
+            <div className="row gap-6"><input className="input" type="number" min="0" placeholder={g.target ? `Target (${g.target})` : `Monthly target in ${CUR}`} value={target} onChange={(e) => setTarget(e.target.value)} /><button className="btn" disabled={busy || !target} onClick={saveTarget}>Save</button></div>
           </Body>
         </Card>
       </div>

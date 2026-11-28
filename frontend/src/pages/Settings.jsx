@@ -4,6 +4,7 @@ import { get, put, post, patch, del, downloadFile } from '../lib/api.js';
 import { TeamInvites } from './Onboarding.jsx';
 import { Card, Body, Field, useAction, Seg, Pill, Empty, useToast } from '../components/ui.jsx';
 import { ago } from '../lib/format.js';
+import { CUR, DIAL, u, IS_US } from '../lib/region.js';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_LABEL = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -93,10 +94,10 @@ export default function Settings({ hash, me, session }) {
                   <div className="card soft" style={{ padding: 12 }} key={v.id}>
                     <div className="grid two">
                       <Field label="Name"><input className="input" value={v.name} onChange={(e) => list('visitTypes', i, { name: e.target.value })} /></Field>
-                      <div className="row"><Field label="Minutes"><input className="input" type="number" style={{ width: 80 }} value={v.durationMin} onChange={(e) => list('visitTypes', i, { durationMin: Number(e.target.value) })} /></Field><Field label={`Fee (${s.locale?.currencySymbol || '₹'})`}><input className="input" type="number" style={{ width: 100 }} value={v.fee || 0} onChange={(e) => list('visitTypes', i, { fee: Number(e.target.value) })} /></Field><Field label="Who"><select className="input" value={v.providerRole || ''} onChange={(e) => list('visitTypes', i, { providerRole: e.target.value })}><option value="">Any</option><option>Dentist</option><option>Hygienist</option></select></Field></div>
+                      <div className="row"><Field label="Minutes"><input className="input" type="number" style={{ width: 80 }} value={v.durationMin} onChange={(e) => list('visitTypes', i, { durationMin: Number(e.target.value) })} /></Field><Field label={`Fee (${s.locale?.currencySymbol || CUR})`}><input className="input" type="number" style={{ width: 100 }} value={v.fee || 0} onChange={(e) => list('visitTypes', i, { fee: Number(e.target.value) })} /></Field><Field label="Who"><select className="input" value={v.providerRole || ''} onChange={(e) => list('visitTypes', i, { providerRole: e.target.value })}><option value="">Any</option><option>Dentist</option><option>Hygienist</option></select></Field></div>
                     </div>
                     {(() => { const sug = est?.suggestions?.find((x) => x.visitTypeId === v.id); return sug ? <div className={`callout small ${Math.abs(sug.delta) >= 10 ? 'warn' : ''}`}><b>AI estimate: {sug.suggested} min</b> <span className="muted">({sug.confidence} confidence)</span> — {sug.basis} {sug.action}{Math.abs(sug.delta) >= 5 && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => list('visitTypes', i, { durationMin: sug.suggested })}>Use {sug.suggested} min</button>}</div> : null; })()}
-                    <Field label="Words patients use (English, Hindi, Kannada, Hinglish — comma separated)" hint="The AI maps these to this visit type."><input className="input" value={v.keywords.join(', ')} onChange={(e) => list('visitTypes', i, { keywords: e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) })} /></Field>
+                    <Field label={u('Words patients use (English and Spanish, comma separated)', 'Words patients use (English, Hindi, Kannada, Hinglish — comma separated)')} hint="The AI maps these to this visit type."><input className="input" value={v.keywords.join(', ')} onChange={(e) => list('visitTypes', i, { keywords: e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) })} /></Field>
                     <label className="check small mt-8"><input type="checkbox" checked={v.onlineBookable !== false} onChange={(e) => list('visitTypes', i, { onlineBookable: e.target.checked })} />Patients can book this on the website</label>
                     <div className="row mt-8" style={{ justifyContent: 'flex-end' }}><button className="btn sm ghost" onClick={() => remove('visitTypes', i)}><IconTrash size={14} />Remove</button></div>
                   </div>
@@ -113,7 +114,7 @@ export default function Settings({ hash, me, session }) {
                       <Field label="Specialty"><input className="input" value={p.specialty || ''} onChange={(e) => list('providers', i, { specialty: e.target.value })} placeholder="Endodontist, Orthodontist, Oral surgeon…" /></Field>
                       <Field label="Qualifications"><input className="input" value={p.qualifications || ''} onChange={(e) => list('providers', i, { qualifications: e.target.value })} placeholder="BDS, MDS" /></Field>
                       <Field label="Dentist's share of fees collected (%)" hint="Used for the Earnings tab; the rest is the clinic's"><input className="input" type="number" min="0" max="100" value={p.revenueSharePct ?? 100} onChange={(e) => list('providers', i, { revenueSharePct: Math.min(100, Math.max(0, Number(e.target.value))) })} /></Field>
-                      <Field label={`Consultation fee (${s.locale?.currencySymbol || '₹'})`}><input className="input" type="number" value={p.consultationFee || 0} onChange={(e) => list('providers', i, { consultationFee: Number(e.target.value) })} /></Field>
+                      <Field label={`Consultation fee (${s.locale?.currencySymbol || CUR})`}><input className="input" type="number" value={p.consultationFee || 0} onChange={(e) => list('providers', i, { consultationFee: Number(e.target.value) })} /></Field>
                       <Field label="Works at"><div className="row wrap gap-6">{s.locations.map((l) => <label key={l.id} className="check small"><input type="checkbox" checked={(p.locationIds || []).includes(l.id)} onChange={(e) => list('providers', i, { locationIds: e.target.checked ? [...(p.locationIds || []), l.id] : (p.locationIds || []).filter((x) => x !== l.id) })} />{l.name}</label>)}</div></Field>
                     </div>
                     <details className="mt-8"><summary className="small muted" style={{ cursor: 'pointer' }}>Working days &amp; appointment length for {p.name}</summary><div className="col mt-8">
@@ -123,7 +124,7 @@ export default function Settings({ hash, me, session }) {
                     </div></details>
                     <details className="mt-8"><summary className="small muted" style={{ cursor: 'pointer' }}>Fee per visit type for {p.name}</summary><div className="col mt-8">
                       <div className="tiny muted">Blank = use the visit type's fee (or the consultation fee when that is 0).</div>
-                      {s.visitTypes.filter((v) => !v.providerRole || v.providerRole === p.role).map((v) => <div className="row" key={v.id}><span className="small" style={{ flex: 1 }}>{v.name} <span className="muted">({v.fee ? `${s.locale?.currencySymbol || '₹'}${v.fee}` : 'consultation fee'})</span></span><input className="input" type="number" min="0" style={{ width: 110 }} placeholder="default" value={p.feeOverrides?.[v.id] ?? ''} onChange={(e) => { const fo = { ...(p.feeOverrides || {}) }; if (e.target.value === '') delete fo[v.id]; else fo[v.id] = Number(e.target.value); list('providers', i, { feeOverrides: fo }); }} /></div>)}
+                      {s.visitTypes.filter((v) => !v.providerRole || v.providerRole === p.role).map((v) => <div className="row" key={v.id}><span className="small" style={{ flex: 1 }}>{v.name} <span className="muted">({v.fee ? `${s.locale?.currencySymbol || CUR}${v.fee}` : 'consultation fee'})</span></span><input className="input" type="number" min="0" style={{ width: 110 }} placeholder="default" value={p.feeOverrides?.[v.id] ?? ''} onChange={(e) => { const fo = { ...(p.feeOverrides || {}) }; if (e.target.value === '') delete fo[v.id]; else fo[v.id] = Number(e.target.value); list('providers', i, { feeOverrides: fo }); }} /></div>)}
                     </div></details>
                     <div className="row mt-8" style={{ justifyContent: 'flex-end' }}><button className="btn sm ghost" onClick={() => remove('providers', i)}><IconTrash size={14} />Remove</button></div>
                   </div>
@@ -153,11 +154,11 @@ export default function Settings({ hash, me, session }) {
           <div className="grid two">
             <Card title="Payment modes"><Body className="col">
               <Field label="Modes offered at the desk (comma separated)"><input className="input" value={(s.paymentModes || []).join(', ')} onChange={(e) => up({ paymentModes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
-              <Field label="Currency symbol"><input className="input" style={{ width: 80 }} value={s.locale?.currencySymbol || '₹'} onChange={(e) => up({ locale: { ...s.locale, currencySymbol: e.target.value } })} /></Field>
+              <Field label="Currency symbol"><input className="input" style={{ width: 80 }} value={s.locale?.currencySymbol || CUR} onChange={(e) => up({ locale: { ...s.locale, currencySymbol: e.target.value } })} /></Field>
               <Field label="Receipt number prefix"><input className="input" style={{ width: 120 }} value={s.billing?.receiptPrefix ?? 'RCP'} onChange={(e) => up({ billing: { ...s.billing, receiptPrefix: e.target.value } })} /></Field>
-              <Field label="GST on receipts (% included in the amount; 0 = none shown)"><input className="input" type="number" min="0" max="28" style={{ width: 100 }} value={s.billing?.gstRate ?? 0} onChange={(e) => up({ billing: { ...s.billing, gstRate: e.target.value } })} /></Field>
+              <Field label={u('Tax on receipts (% included in the amount; 0 = none shown; dental services are usually exempt)', 'GST on receipts (% included in the amount; 0 = none shown)')}><input className="input" type="number" min="0" max="28" style={{ width: 100 }} value={s.billing?.gstRate ?? 0} onChange={(e) => up({ billing: { ...s.billing, gstRate: e.target.value } })} /></Field>
               <Field label="Receipt footer"><input className="input" value={s.billing?.footer ?? ''} onChange={(e) => up({ billing: { ...s.billing, footer: e.target.value } })} /></Field>
-              <div className="tiny muted">Receipts are numbered "{s.billing?.receiptPrefix || 'RCP'}/FY/0001" per Indian financial year and never reused. Whether GST applies to your services is a question for your accountant — leave 0 if unsure.</div>
+              <div className="tiny muted">Receipts are numbered "{s.billing?.receiptPrefix || 'RCP'}/FY/0001" {u('per calendar year', 'per Indian financial year')} and never reused. Whether GST applies to your services is a question for your accountant — leave 0 if unsure.</div>
               <div className="tiny muted">Fees come from the visit type, or the dentist's consultation fee when the visit type has none. Procedures use the treatment-plan estimate.</div>
             </Body></Card>
             <Card title="Insurance & schemes accepted" actions={<button className="btn sm" onClick={() => up({ insuranceOptions: [...(s.insuranceOptions || []), { id: `ins_${Date.now().toString(36)}`, label: 'New scheme', examples: '' }] })}><IconPlus size={14} />Add</button>}><Body className="col">
@@ -180,13 +181,13 @@ export default function Settings({ hash, me, session }) {
             <Card title="After hours & missed appointments"><Body className="col">
               <label className="check small"><input type="checkbox" checked={s.afterHours?.enabled !== false} onChange={(e) => up({ afterHours: { ...(s.afterHours || {}), enabled: e.target.checked } })} />AI answers after hours (books, and takes messages for a morning callback)</label>
               <Field label="After-hours notice (English)" hint="{{opens}} becomes the next opening time"><textarea className="input" value={s.afterHours?.message?.en || ''} onChange={(e) => up({ afterHours: { ...(s.afterHours || {}), message: { ...(s.afterHours?.message || {}), en: e.target.value } } })} /></Field>
-              <Field label="After-hours notice (Hindi)"><textarea className="input" value={s.afterHours?.message?.hi || ''} onChange={(e) => up({ afterHours: { ...(s.afterHours || {}), message: { ...(s.afterHours?.message || {}), hi: e.target.value } } })} /></Field>
+              <Field label={u('After-hours notice (Spanish)', 'After-hours notice (Hindi)')}><textarea className="input" value={s.afterHours?.message?.[IS_US ? 'es' : 'hi'] || ''} onChange={(e) => up({ afterHours: { ...(s.afterHours || {}), message: { ...(s.afterHours?.message || {}), [IS_US ? 'es' : 'hi']: e.target.value } } })} /></Field>
               <Field label="Emergency line"><input className="input" value={s.afterHours?.emergency || ''} onChange={(e) => up({ afterHours: { ...(s.afterHours || {}), emergency: e.target.value } })} /></Field>
               <Field label="Mark as no-show after (minutes past start, if not checked in)" hint="The patient is messaged to rebook and a callback is created"><input className="input" type="number" value={s.rules.noShowAfterMinutes ?? 20} onChange={(e) => up({ rules: { ...s.rules, noShowAfterMinutes: Number(e.target.value) } })} /></Field>
             </Body></Card>
             <Card title="Kiosk & consent"><Body className="col">
               <Field label="Kiosk privacy reset after inactivity (seconds)" hint="The session ends and the screen clears so the next patient never sees the previous one's details."><input className="input" type="number" value={s.rules.kioskResetSeconds} onChange={(e) => up({ rules: { ...s.rules, kioskResetSeconds: Number(e.target.value) } })} /></Field>
-              <Field label="Consent text shown on forms and at the kiosk" hint="Includes DPDP Act 2023 and ABDM consent wording by default."><textarea className="input" style={{ minHeight: 160 }} value={s.consentText} onChange={(e) => up({ consentText: e.target.value })} /></Field>
+              <Field label="Consent text shown on forms and at the kiosk" hint={u('Includes HIPAA Notice of Privacy Practices wording by default.', 'Includes DPDP Act 2023 and ABDM consent wording by default.')}><textarea className="input" style={{ minHeight: 160 }} value={s.consentText} onChange={(e) => up({ consentText: e.target.value })} /></Field>
             </Body></Card>
           </div>
         )}
@@ -210,7 +211,7 @@ function LanguagesTab({ s, up, list }) {
         <Field label="Languages offered (code: name, comma separated)"><input className="input" value={langs.map((l) => `${l.code}: ${l.name}`).join(', ')} onChange={(e) => up({ locale: { ...s.locale, languages: e.target.value.split(',').map((x) => { const [code, ...rest] = x.split(':'); return { code: code.trim(), name: rest.join(':').trim() || code.trim() }; }).filter((l) => l.code) } })} /></Field>
         <Field label="Default language"><select className="input" value={s.locale?.defaultLanguage || 'en'} onChange={(e) => up({ locale: { ...s.locale, defaultLanguage: e.target.value } })}>{langs.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></Field>
         <Field label="Default channel for outbound messages"><select className="input" value={s.locale?.defaultChannel || 'whatsapp'} onChange={(e) => up({ locale: { ...s.locale, defaultChannel: e.target.value } })}><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option></select></Field>
-        <Field label="Country code for mobiles"><input className="input" style={{ width: 90 }} value={s.locale?.phoneCountryCode || '91'} onChange={(e) => up({ locale: { ...s.locale, phoneCountryCode: e.target.value.replace(/\D/g, '') } })} /></Field>
+        <Field label="Country code for mobiles"><input className="input" style={{ width: 90 }} value={s.locale?.phoneCountryCode || DIAL} onChange={(e) => up({ locale: { ...s.locale, phoneCountryCode: e.target.value.replace(/\D/g, '') } })} /></Field>
       </Body></Card>
       <Card title="Message templates" actions={<Seg value={lang} onChange={setLang} options={langs.map((l) => ({ value: l.code, label: l.name }))} />}>
         <Body className="col gap-16">
@@ -327,7 +328,7 @@ function AccountTab({ me, session }) {
     <div className="grid two">
       <Card title="Profile"><Body className="col">
         <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="Mobile (+91)"><input className="input" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label={`Mobile (+${DIAL})`}><input className="input" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label="Email"><input className="input" value={me?.user?.email || ''} disabled /></Field>
         <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(async () => { await patch('/api/auth/me', { name: f.name, phone: f.phone }); await session.refresh(); }, 'Profile saved')}><IconDeviceFloppy size={16} />Save</button>
       </Body></Card>
@@ -352,10 +353,10 @@ function DataTab({ reload }) {
           <label className="btn"><IconUpload size={16} />Import JSON<input type="file" accept="application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; f.text().then((t) => run(async () => { await post('/api/admin/import', JSON.parse(t)); reload(); }, 'Imported')); }} /></label>
           <button className="btn" onClick={() => run(() => downloadFile('/api/fhir/Bundle', `clinovara-fhir-bundle-${new Date().toISOString().slice(0, 10)}.json`), null)}><IconDownload size={16} />Export FHIR Bundle</button>
           <button className="btn" onClick={() => run(() => downloadFile('/api/patients/export.csv'), null)}><IconDownload size={16} />Patients CSV</button></div>
-        <div className="tiny muted">Under the DPDP Act 2023 patients may ask for their data or its deletion; the patient record and FHIR $everything give you everything held about them.</div>
+        <div className="tiny muted">{u('Under HIPAA patients may ask for a copy of their records;', 'Under the DPDP Act 2023 patients may ask for their data or its deletion;')} the patient record and FHIR $everything give you everything held about them.</div>
       </Body></Card>
       <Card title="Demo data"><Body className="col">
-        <p className="small muted">Reset replaces all data with the SmileCare Dental demo set (two branches in Bengaluru, patients, today's appointments, conversations, plans). Integration settings are kept.</p>
+        <p className="small muted">Reset replaces all data with the SmileCare Dental demo set ({u('two offices in Austin, TX', 'two branches in Bengaluru')}, patients, today's appointments, conversations, plans). Integration settings are kept.</p>
         {!confirm ? <button className="btn danger" onClick={() => setConfirm(true)}><IconRefreshAlert size={16} />Reset to demo data</button> : <div className="row"><button className="btn danger" onClick={() => run(async () => { await post('/api/admin/reset'); setConfirm(false); reload(); }, 'Demo data restored')}>Yes, replace everything</button><button className="btn ghost" onClick={() => setConfirm(false)}>Cancel</button></div>}
       </Body></Card>
     </div>
@@ -368,7 +369,7 @@ const CATEGORIES = ['Diagnosis', 'Preventive', 'Restorative', 'Endodontics', 'Pr
 function ProceduresTab({ s, up, list, remove }) {
   const fees = s.fees || { mode: 'fixed', allowCustom: true, noteOnChange: true, quoteToPatients: true, quoteNote: '' };
   const setFees = (patchObj) => up({ fees: { ...fees, ...patchObj } });
-  const sym = s.locale?.currencySymbol || '₹';
+  const sym = s.locale?.currencySymbol || CUR;
   const [cat, setCat] = useState('all');
   const [run, busy] = useAction();
   const [importReport, setImportReport] = useState(null);

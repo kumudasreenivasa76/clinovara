@@ -32,6 +32,7 @@ import publicRoutes from './routes/public.js';
 import doctorToolsRoutes from './routes/doctorTools.js';
 import { callbacks as callbackRoutes, estimates as estimateRoutes, calendar as calendarRoutes } from './routes/ops.js';
 import { aiMode } from './domain/frontDesk.js';
+import { REGION } from './region.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -74,7 +75,14 @@ export function createApp({ registry = createRegistry(), frontendBase = process.
 
   app.get('/api/health', (req, res) => {
     const demo = registry.tenantBySlug('smilecare');
-    res.json({ ok: true, ai: aiMode(), time: new Date().toISOString(), version: '3.0', demoAvailable: !!demo, clinics: registry.platform.db.tenants.length, verification: { email: deliverable('email'), sms: deliverable('sms') } });
+    res.json({ ok: true, ai: aiMode(), time: new Date().toISOString(), version: '3.0', region: REGION, demoAvailable: !!demo, clinics: registry.platform.db.tenants.length, verification: { email: deliverable('email'), sms: deliverable('sms') } });
+  });
+  // Which edition this server is (CLINOVARA_REGION). Loaded by index.html before the app so the website renders the right market on first paint.
+  app.get('/api/region.js', (req, res) => {
+    // A CDN in front of the app may tell us the visitor's country; the website uses it to pick India or US (US by default).
+    const geo = String(req.get('cf-ipcountry') || req.get('x-vercel-ip-country') || req.get('cloudfront-viewer-country') || req.get('x-country-code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+    const apps = { us: process.env.CLINOVARA_APP_URL_US || '', in: process.env.CLINOVARA_APP_URL_IN || '' };
+    res.type('application/javascript').set('Cache-Control', 'no-cache, private').send(`window.__CV_REGION__=${JSON.stringify(REGION)};window.__CV_GEO__=${JSON.stringify(geo === 'XX' || geo === 'T1' ? '' : geo)};window.__CV_APPS__=${JSON.stringify(apps)};`);
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/leads', leadsRoutes); // public website: demo-call requests, no clinic involved

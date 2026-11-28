@@ -6,11 +6,12 @@
  * 24-hour window need a Meta-approved template. Both are account setup on the provider's side, not code.
  */
 import { HttpError } from '../lib.js';
+import { REGION_DIAL } from '../region.js';
 
 export const smsReady = () => !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM);
 export const whatsappReady = () => !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID);
 /** Digits only with country code, e.g. 919845012345. National numbers get the clinic's default code. */
-export const intl = (phone, dial = '91') => { const d = String(phone || '').replace(/\D/g, ''); return d.length > 10 ? d : `${dial}${d}`; };
+export const intl = (phone, dial = REGION_DIAL) => { const d = String(phone || '').replace(/\D/g, ''); return d.length > 10 ? d : `${dial}${d}`; };
 
 export async function sendSms(toDigits, body) {
   const sid = process.env.TWILIO_ACCOUNT_SID; const from = process.env.TWILIO_FROM;

@@ -4,6 +4,7 @@ import { get, post, patch } from '../lib/api.js';
 import { fmtWhen, fmtDate, fullName, fmtPhone, fmtMoney, ago, LANG_NAME } from '../lib/format.js';
 import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Modal, Field, Stat, Seg } from '../components/ui.jsx';
 import { navigate } from '../App.jsx';
+import { IS_US, u, DIAL } from '../lib/region.js';
 
 const HEARD = ['Google search', 'Google Maps', 'Friend or family', 'Instagram or Facebook', 'Walked past', 'Doctor referral', 'Other'];
 export default function Patients({ hash, branch, locations }) {
@@ -18,19 +19,19 @@ export default function Patients({ hash, branch, locations }) {
   return (
     <>
       <div className="page-head">
-        <div><h1>Patients</h1><p>Everyone on file{branch ? ' at this branch' : ''}, with ABHA, insurance or scheme, language, and family links. Import from your existing PMS or EHR with a CSV.</p></div>
+        <div><h1>Patients</h1><p>Everyone on file{branch ? u(' at this office', ' at this branch') : ''}, with {u('insurance', 'ABHA, insurance or scheme')}, language, and family links. Import from your existing PMS or EHR with a CSV.</p></div>
         <div className="row"><a className="btn" href="/api/patients/export.csv" download><IconDownload size={16} />Export CSV</a><button className="btn" onClick={() => setImporting(true)}><IconUpload size={16} />Import CSV</button><button className="btn primary" onClick={() => setCreating(true)}><IconPlus size={16} />Add patient</button></div>
       </div>
       <div className="grid four mb-16">
         <Stat value={list.length} label="Patients" />
-        <Stat value={list.filter((p) => p.abhaNumber).length} label="With ABHA ID" hint="Ayushman Bharat Health Account" tone="accent" />
+        {IS_US ? <Stat value={list.filter((p) => p.insurance?.type && p.insurance.type !== 'self').length} label="With insurance on file" hint="PPO, HMO, Medicaid or Medicare" tone="accent" /> : <Stat value={list.filter((p) => p.abhaNumber).length} label="With ABHA ID" hint="Ayushman Bharat Health Account" tone="accent" />}
         <Stat value={list.filter((p) => p.insurance?.type && p.insurance.type !== 'self').length} label="Insurance or scheme on file" />
         <Stat value={list.filter((p) => p.nextRecallDue && p.nextRecallDue < new Date().toISOString().slice(0, 10) && !p.upcoming).length} label="Overdue for recall" tone="warn" />
       </div>
       <Card>
         <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }} className="row"><IconSearch size={16} className="faint" /><input className="input" style={{ padding: '6px 10px' }} placeholder="Search by name, mobile, ABHA, or date of birth" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></div>
         <table className="table">
-          <thead><tr><th>Patient</th><th>Mobile</th><th>Branch</th><th>Language</th><th>Insurance / scheme</th><th>ABHA</th><th>Last visit</th><th>Next</th></tr></thead>
+          <thead><tr><th>Patient</th><th>Mobile</th><th>Branch</th><th>Language</th><th>{u('Insurance', 'Insurance / scheme')}</th>{!IS_US && <th>ABHA</th>}<th>Last visit</th><th>Next</th></tr></thead>
           <tbody>
             {list.map((p) => (
               <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => setOpen(p.id)}>
@@ -39,7 +40,7 @@ export default function Patients({ hash, branch, locations }) {
                 <td className="small muted">{locations.find((l) => l.id === p.locationId)?.name || '—'}</td>
                 <td className="small">{LANG_NAME[p.preferredLanguage] || p.preferredLanguage}</td>
                 <td className="small" style={{ minWidth: 130 }}>{p.insurance?.carrier ? <><Pill tone={p.insurance.verified ? 'good' : 'outline'}>{p.insurance.carrier}</Pill></> : <span className="muted">Self-pay</span>}</td>
-                <td className="small mono" style={{ whiteSpace: "nowrap" }}>{p.abhaNumber || <span className="faint">—</span>}</td>
+                {!IS_US && <td className="small mono" style={{ whiteSpace: "nowrap" }}>{p.abhaNumber || <span className="faint">—</span>}</td>}
                 <td className="small muted" style={{ whiteSpace: "nowrap" }}>{p.lastVisit ? fmtDate(p.lastVisit) : '—'}</td>
                 <td className="small" style={{ whiteSpace: "nowrap" }}>{p.upcoming ? fmtWhen(p.upcoming.start) : p.nextRecallDue ? <span style={{ color: p.nextRecallDue < new Date().toISOString().slice(0, 10) ? 'var(--warn)' : undefined }}>Recall {fmtDate(p.nextRecallDue)}</span> : '—'}</td>
               </tr>
@@ -55,7 +56,7 @@ export default function Patients({ hash, branch, locations }) {
   );
 }
 
-const TYPE_LABEL = { private: 'Private / TPA', pmjay: 'PM-JAY', cghs: 'CGHS', esic: 'ESIC', corporate: 'Corporate', self: 'Self-pay' };
+const TYPE_LABEL = IS_US ? { private: 'PPO', pmjay: 'Medicaid / CHIP', cghs: 'Medicare Advantage', esic: 'Membership plan', corporate: 'HMO / DHMO', self: 'Self-pay' } : { private: 'Private / TPA', pmjay: 'PM-JAY', cghs: 'CGHS', esic: 'ESIC', corporate: 'Corporate', self: 'Self-pay' };
 
 function PatientProfile({ id, settings, onClose, onChange }) {
   const [p, setP] = useState(null);
@@ -122,10 +123,10 @@ export function PatientForm({ settings, patient, onClose, onDone }) {
         <Field label="Last name"><input className="input" value={f.lastName} onChange={(e) => set('lastName', e.target.value)} /></Field>
         <Field label="Gender"><select className="input" value={f.gender || ''} onChange={(e) => set('gender', e.target.value)}><option value="">—</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></Field>
         <Field label="Date of birth"><input className="input" type="date" value={f.dob || ''} onChange={(e) => set('dob', e.target.value)} /></Field>
-        <Field label="Mobile (+91)"><input className="input" value={f.phone || ''} onChange={(e) => set('phone', e.target.value)} placeholder="98450 12345" /></Field>
+        <Field label={`Mobile (+${DIAL})`}><input className="input" value={f.phone || ''} onChange={(e) => set('phone', e.target.value)} placeholder={u('512 555 0123', '98450 12345')} /></Field>
         <Field label="Email"><input className="input" value={f.email || ''} onChange={(e) => set('email', e.target.value)} /></Field>
-        <Field label="ABHA number"><input className="input mono" value={f.abhaNumber || ''} onChange={(e) => set('abhaNumber', e.target.value)} placeholder="91-2345-6789-0123" /></Field>
-        <Field label="ABHA address"><input className="input mono" value={f.abhaAddress || ''} onChange={(e) => set('abhaAddress', e.target.value)} placeholder="name@abdm" /></Field>
+        {!IS_US && <><Field label="ABHA number"><input className="input mono" value={f.abhaNumber || ''} onChange={(e) => set('abhaNumber', e.target.value)} placeholder="91-2345-6789-0123" /></Field>
+        <Field label="ABHA address"><input className="input mono" value={f.abhaAddress || ''} onChange={(e) => set('abhaAddress', e.target.value)} placeholder="name@abdm" /></Field></>}
         <Field label="Preferred language"><select className="input" value={f.preferredLanguage || 'en'} onChange={(e) => set('preferredLanguage', e.target.value)}>{(settings.locale?.languages || []).map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></Field>
         <Field label="Home branch"><select className="input" value={f.locationId || ''} onChange={(e) => set('locationId', e.target.value)}>{settings.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
         <Field label="City"><input className="input" value={f.city || ''} onChange={(e) => set('city', e.target.value)} /></Field>
@@ -148,7 +149,7 @@ function ImportCsv({ onClose, onDone }) {
   const [run, busy] = useAction();
   return (
     <Modal title="Import patients from CSV" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Close</button><button className="btn primary" disabled={busy || !csv.trim()} onClick={() => run(async () => { const r = await post('/api/patients/import', { csv }); setResult(r); onDone(); }, 'Import finished')}><IconUpload size={16} />Import</button></>}>
-      <div className="callout small">Export from your current software (Dentee, Carestack, Practo, Excel…) and paste or upload the CSV. Recognised columns: name or first/last name, mobile, DOB (dd/mm/yyyy or yyyy-mm-dd), gender, ABHA, insurer, policy no, TPA, branch, language, last visit, recall due, notes. Existing patients (same ABHA or mobile + name) are updated, not duplicated.</div>
+      <div className="callout small">Export from your current software ({u('Dentrix, Open Dental, Eaglesoft, Curve, Excel…', 'Dentee, Carestack, Practo, Excel…')}) and paste or upload the CSV. Recognised columns: name or first/last name, mobile, DOB (dd/mm/yyyy or yyyy-mm-dd), gender, ABHA, insurer, policy no, TPA, branch, language, last visit, recall due, notes. Existing patients (same ABHA or mobile + name) are updated, not duplicated.</div>
       <label className="btn" style={{ alignSelf: 'flex-start' }}><IconUpload size={16} />Choose file<input type="file" accept=".csv,text/csv" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) f.text().then(setCsv); }} /></label>
       <textarea className="input mono" style={{ minHeight: 160 }} placeholder={'Name,Mobile,DOB,Insurer,Policy no,Branch\nRavi Kumar,9900011122,15/08/1985,Star Health,SH-1,Whitefield'} value={csv} onChange={(e) => setCsv(e.target.value)} />
       {result && <div className="callout small"><b>{result.created}</b> created, <b>{result.updated}</b> updated{result.errors.length ? <>, {result.errors.length} skipped: {result.errors.slice(0, 5).join('; ')}</> : ''}.</div>}

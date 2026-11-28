@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { Pill } from './ui.jsx';
 import { fmtTime, dayKey as clinicDay, todayKey, addDaysKey, getLocale } from '../lib/format.js';
+import { APP_LOCALE } from '../lib/region.js';
 
 /** Shared pieces for the role dashboards. Flat, tabular, and built from the app's own stat strip, cards and tables. */
 
@@ -9,7 +10,7 @@ export const firstName = (n) => String(n || '').replace(/^(dr|mr|mrs|ms)\.?\s+/i
 export const dayKey = (iso) => clinicDay(iso);
 export const lastDays = (n) => { const t = todayKey(); return Array.from({ length: n }, (_, i) => addDaysKey(t, i - (n - 1))); };
 export const nameOf = (p) => (p ? `${p.firstName} ${p.lastName || ''}`.trim() : 'Walk-in');
-export const longDate = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: getLocale().timezone || undefined });
+export const longDate = () => new Date().toLocaleDateString(APP_LOCALE, { weekday: 'long', day: 'numeric', month: 'long', timeZone: getLocale().timezone || undefined });
 
 /** Title on the left, the few actions this role uses on the right. No greeting, no decoration. */
 export function PageHeader({ title, sub, actions }) {
@@ -91,7 +92,7 @@ export function DayBars({ days, series, format = (v) => v, unit }) {
   const at = (d) => new Date(`${d}T12:00:00Z`);
   return (
     <div>
-      <div className="bars-read"><b>{format(series[idx])}</b><span className="muted"> {unit} on {at(days[idx]).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</span></div>
+      <div className="bars-read"><b>{format(series[idx])}</b><span className="muted"> {unit} on {at(days[idx]).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</span></div>
       <svg viewBox={`0 0 ${W} ${H + 20}`} width="100%" role="img" aria-label={`${unit} per day, last ${series.length} days`} onMouseLeave={() => setHover(null)}>
         <line x1="0" x2={W} y1={H} y2={H} stroke="var(--border-strong)" />
         {series.map((v, i) => {
@@ -167,7 +168,7 @@ export function TrendChart({ days, values, format = (v) => v, unit, total = true
   const onMove = (e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.round(((e.clientX - r.left) / r.width * W - L) / ((W - L - R) / Math.max(1, values.length - 1))); setHover(Math.min(values.length - 1, Math.max(0, i))); };
   return (
     <div>
-      <div className="bars-read">{hover === null && total ? <><b>{format(sumAll)}</b><span className="muted"> {unit} in {values.length} days · hover a day for detail</span></> : <><b>{format(values[idx])}</b><span className="muted"> {unit} · {at(days[idx]).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</span></>}</div>
+      <div className="bars-read">{hover === null && total ? <><b>{format(sumAll)}</b><span className="muted"> {unit} in {values.length} days · hover a day for detail</span></> : <><b>{format(values[idx])}</b><span className="muted"> {unit} · {at(days[idx]).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</span></>}</div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${unit} per day`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeDasharray={t ? '3 4' : ''} /><text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{format(t)}</text></g>)}
         {rawMax === 0 && <text x={(W + L) / 2} y={(H - B) / 2} textAnchor="middle" fontSize="14" fill="var(--muted)">No data in this period yet</text>}

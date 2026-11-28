@@ -3,6 +3,7 @@ import { get, post } from '../lib/api.js';
 import { fmtMoney, fmtTime, dayKey } from '../lib/format.js';
 import { Card, Body, Stat, usePoll, useAction } from '../components/ui.jsx';
 import { PageHeader, ApptTable, ActionList, MetricTile, longDate, nameOf } from '../components/dash.jsx';
+import { u } from '../lib/region.js';
 
 const safe = (p, fallback) => p.catch(() => fallback);
 const ymd = (d) => dayKey(d);
@@ -41,7 +42,7 @@ export default function FrontDeskHome({ branch, locations }) {
 
   return (
     <>
-      <PageHeader title="Today" sub={`${longDate()} · ${branchName || 'All branches'}`}
+      <PageHeader title="Today" sub={`${longDate()} · ${branchName || u('All offices', 'All branches')}`}
         actions={<><a className="btn" href="#/dashboard">Live queue</a><a className="btn" href="#/patients">Add patient</a><a className="btn primary" href="#/schedule">New appointment</a></>} />
 
       <div className="mgrid">

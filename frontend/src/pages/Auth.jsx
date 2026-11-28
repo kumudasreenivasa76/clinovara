@@ -5,15 +5,16 @@ import { get, post } from '../lib/api.js';
 import { regionsFor, citiesFor } from '../lib/places.js';
 import { Field, useAction, Seg } from '../components/ui.jsx';
 import { navigate } from '../App.jsx';
+import { DIAL, u, IS_US } from '../lib/region.js';
 
 const CLINIC_TYPES = ['General dental clinic', 'Multi-specialty dental clinic', 'Orthodontic clinic', 'Pediatric dental clinic', 'Oral surgery / implant centre', 'Dental chain / group', 'Other'];
-const DIALS = [['91', 'India'], ['1', 'United States'], ['44', 'United Kingdom'], ['971', 'United Arab Emirates'], ['65', 'Singapore'], ['61', 'Australia'], ['977', 'Nepal'], ['94', 'Sri Lanka'], ['880', 'Bangladesh']];
+const DIALS = IS_US ? [['1', 'United States'], ['91', 'India'],] : [['91', 'India'], ['1', 'United States'], ['44', 'United Kingdom'], ['971', 'United Arab Emirates'], ['65', 'Singapore'], ['61', 'Australia'], ['977', 'Nepal'], ['94', 'Sri Lanka'], ['880', 'Bangladesh']];
 
 export default function Auth({ mode, session, inviteToken }) {
   const [run, busy] = useAction();
   const [err, setErr] = useState('');
   const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
-  const [f, setF] = useState({ name: '', email: '', phone: '', dial: '91', password: '', confirmPassword: '', clinicName: '', clinicType: '', country: 'India', state: '', city: '', cityOther: false, acceptTerms: false, demo: false, code: '', emailCode: '', phoneCode: '', newPassword: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', dial: DIAL, password: '', confirmPassword: '', clinicName: '', clinicType: '', country: u('United States', 'India'), state: '', city: '', cityOther: false, acceptTerms: false, demo: false, code: '', emailCode: '', phoneCode: '', newPassword: '' });
   const [step, setStep] = useState('details');
   const [sent, setSent] = useState(null);
   const [verif, setVerif] = useState({ email: true, sms: true });
@@ -90,7 +91,7 @@ export default function Auth({ mode, session, inviteToken }) {
 
         {mode === 'login' && (<>
           <div><h1>Log in</h1><p className="muted">Welcome back.</p></div>
-          {params.get('demo') && <div className="callout small col gap-6"><b>Try the demo clinic, SmileCare Dental (Bengaluru, 2 branches):</b><div className="row wrap gap-6"><button className="btn primary sm" disabled={busy} onClick={() => demo('owner')}>As the owner</button><button className="btn sm" disabled={busy} onClick={() => demo('front_desk')}>As front desk</button><button className="btn sm" disabled={busy} onClick={() => demo('dentist')}>As a dentist</button></div></div>}
+          {params.get('demo') && <div className="callout small col gap-6"><b>Try the demo clinic, SmileCare Dental ({u('Austin, TX, 2 offices', 'Bengaluru, 2 branches')}):</b><div className="row wrap gap-6"><button className="btn primary sm" disabled={busy} onClick={() => demo('owner')}>As the owner</button><button className="btn sm" disabled={busy} onClick={() => demo('front_desk')}>As front desk</button><button className="btn sm" disabled={busy} onClick={() => demo('dentist')}>As a dentist</button></div></div>}
           {verif.sms && <Seg value={loginWith} onChange={setLoginWith} options={[{ value: 'password', label: <span className="row gap-4"><IconMail size={14} />Email & password</span> }, { value: 'otp', label: <span className="row gap-4"><IconDeviceMobile size={14} />Mobile OTP</span> }]} />}
           {loginWith === 'password' || !verif.sms ? (<>
             <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => set('email', e.target.value)} autoFocus /></Field>
@@ -98,9 +99,9 @@ export default function Auth({ mode, session, inviteToken }) {
             <button className="btn primary lg" disabled={busy || !f.email || !f.password} onClick={() => submit(async () => finish(await post('/api/auth/login', { email: f.email, password: f.password })))}>Log in</button>
             <div className="row between tiny muted"><a href="#/forgot">Forgot password?</a><span>New here? <a href="#/signup">Register your clinic</a></span></div>
           </>) : (<>
-            <Field label="Mobile (+91)"><input className="input" value={f.phone} onChange={(e) => set('phone', e.target.value)} autoFocus /></Field>
+            <Field label={`Mobile (+${DIAL})`}><input className="input" value={f.phone} onChange={(e) => set('phone', e.target.value)} autoFocus /></Field>
             {!otpSent ? <button className="btn primary lg" disabled={busy || !f.phone} onClick={() => submit(async () => setOtpSent(await post('/api/auth/code', { phone: f.phone, purpose: 'login' })))}>Send code</button> : (<>
-              <div className="callout small">Code sent to +91 {otpSent.to}. {otpSent.devCode && <>No SMS provider is connected in this build, so here it is: <b className="mono">{otpSent.devCode}</b></>}</div>
+              <div className="callout small">Code sent to +{DIAL} {otpSent.to}. {otpSent.devCode && <>No SMS provider is connected in this build, so here it is: <b className="mono">{otpSent.devCode}</b></>}</div>
               <Field label="6-digit code"><input className="input mono" value={f.code} onChange={(e) => set('code', e.target.value)} /></Field>
               <button className="btn primary lg" disabled={busy || f.code.length < 6} onClick={() => submit(async () => finish(await post('/api/auth/verify', { phone: f.phone, purpose: 'login', code: f.code })))}>Verify and log in</button>
             </>)}
@@ -124,7 +125,7 @@ export default function Auth({ mode, session, inviteToken }) {
             <div><h1>Join {invite.clinic}</h1><p className="muted">{invite.invitedBy} invited you as <b>{invite.roleLabel}</b> ({invite.email}).</p></div>
             {invite.existingAccount ? <Field label="Your Clinovara password"><input className="input" type="password" value={f.password} onChange={(e) => set('password', e.target.value)} autoFocus /></Field> : (<div className="grid two">
               <Field label="Your name"><input className="input" value={f.name || invite.name || ''} onChange={(e) => set('name', e.target.value)} autoFocus /></Field>
-              <Field label="Mobile (+91)"><input className="input" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
+              <Field label={`Mobile (+${DIAL})`}><input className="input" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
               <Field label="Choose a password" hint="At least 8 characters"><input className="input" type="password" value={f.password} onChange={(e) => set('password', e.target.value)} /></Field>
             </div>)}
             <button className="btn primary lg" disabled={busy || f.password.length < 8} onClick={() => submit(async () => finish(await post(`/api/auth/invite/${inviteToken}/accept`, { name: f.name || invite.name, phone: f.phone, password: f.password })))}>Accept and join</button>

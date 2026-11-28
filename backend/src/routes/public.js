@@ -10,6 +10,7 @@ import { sendCommunication } from '../domain/messaging.js';
 import { procedures, feePolicy } from '../domain/catalogue.js';
 import { emit } from '../domain/webhooks.js';
 import { trackSite } from '../domain/marketingAnalytics.js';
+import { REGION_CURRENCY, REGION_DIAL, REGION_TZ } from '../region.js';
 
 const r = Router();
 
@@ -20,7 +21,7 @@ r.get('/clinic', (req, res) => {
   const types = s.visitTypes.filter((v) => v.onlineBookable !== false).map((v) => ({ id: v.id, name: v.name, durationMin: v.durationMin, providerRole: v.providerRole, fee: showFees ? feeFor(db, v, null) : null }));
   res.json({
     practice: { name: s.practice.name, tagline: s.practice.tagline, phone: s.practice.phone, whatsapp: s.practice.whatsapp, email: s.practice.email, address: s.practice.address, hours: s.practice.hours },
-    currency: s.locale?.currencySymbol || '₹', timezone: s.locale?.timezone || 'Asia/Kolkata',
+    currency: s.locale?.currencySymbol || REGION_CURRENCY, timezone: s.locale?.timezone || REGION_TZ,
     onlineBooking: rules.onlineBooking, showFees, cancelNoticeHours: s.rules?.cancelNoticeHours,
     locations: (s.locations || []).map((l) => ({ id: l.id, name: l.name, address: l.address, phone: l.phone, hours: l.hours || s.practice.hours })),
     providers: s.providers.map((p) => ({ id: p.id, name: p.name, role: p.role, specialty: p.specialty, qualifications: p.qualifications, locationIds: p.locationIds || [], fee: showFees ? p.consultationFee || 0 : null })),
@@ -51,7 +52,7 @@ r.get('/slots', (req, res) => {
 r.post('/book', (req, res) => {
   const db = req.db; const b = req.body || {};
   const name = String(b.name || '').trim().replace(/\s+/g, ' ');
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   const phone = digits(b.phone, cc);
   if (!name) bad('Please enter your name');
   if (!phone || phone.replace(/\D/g, '').length < 10) bad('Please enter a valid mobile number');

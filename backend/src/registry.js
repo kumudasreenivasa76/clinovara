@@ -7,8 +7,9 @@ import { jsonStore, createStore, DATA_DIR } from './store.js';
 import { buildSeed, buildBlank } from './seed.js';
 import { id, nowIso, addDays, dayKey } from './lib.js';
 import { hashPassword } from './domain/auth.js';
+import { DEMO_STAFF, IS_US } from './region.js';
 
-export const DEMO = { slug: 'smilecare', email: 'demo@smilecare.example', password: 'demo1234', name: 'Dr. Ananya Rao' };
+export const DEMO = { slug: 'smilecare', email: 'demo@smilecare.example', password: 'demo1234', name: IS_US ? 'Dr. Sarah Mitchell' : 'Dr. Ananya Rao' };
 
 function initialPlatform() {
   return { users: [], tenants: [], memberships: [], invites: [], sessions: [], otps: [], leads: [], createdAt: nowIso() };
@@ -45,12 +46,12 @@ export function createRegistry({ dataDir = DATA_DIR, memory = false } = {}) {
   /** The demo clinic and its login exist from the first run so the product can be tried immediately. */
   function ensureDemo() {
     let user = platform.db.users.find((u) => u.email === DEMO.email);
-    if (!user) { user = { id: id('usr'), name: DEMO.name, email: DEMO.email, phone: '9845012345', ...hashPassword(DEMO.password), createdAt: nowIso(), demo: true }; platform.db.users.push(user); }
+    if (!user) { user = { id: id('usr'), name: DEMO.name, email: DEMO.email, phone: IS_US ? '5125550100' : '9845012345', ...hashPassword(DEMO.password), createdAt: nowIso(), demo: true }; platform.db.users.push(user); }
     let tenant = platform.db.tenants.find((t) => t.slug === DEMO.slug);
-    if (!tenant) tenant = createTenant({ name: 'SmileCare Dental', city: 'Bengaluru', ownerId: user.id, demo: true, plan: 'demo', slug: DEMO.slug });
+    if (!tenant) tenant = createTenant({ name: 'SmileCare Dental', city: IS_US ? 'Austin' : 'Bengaluru', ownerId: user.id, demo: true, plan: 'demo', slug: DEMO.slug });
     const ownerMem = platform.db.memberships.find((m) => m.userId === user.id && m.tenantId === tenant.id);
     if (ownerMem && !ownerMem.providerId) ownerMem.providerId = 'prov_rao';
-    for (const [email, name, role, providerId] of [['frontdesk@smilecare.example', 'Kavitha (Front desk)', 'front_desk', null], ['vikram@smilecare.example', 'Dr. Vikram Menon', 'dentist', 'prov_menon']]) {
+    for (const [email, name, role, providerId] of [[DEMO_STAFF.frontDesk.email, DEMO_STAFF.frontDesk.name, 'front_desk', null], [DEMO_STAFF.dentist.email, DEMO_STAFF.dentist.name, 'dentist', 'prov_menon']]) {
       let u = platform.db.users.find((x) => x.email === email);
       if (!u) { u = { id: id('usr'), name, email, phone: '', ...hashPassword(DEMO.password), createdAt: nowIso(), demo: true }; platform.db.users.push(u); }
       const existing = platform.db.memberships.find((m) => m.userId === u.id && m.tenantId === tenant.id);

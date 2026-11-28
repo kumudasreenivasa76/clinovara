@@ -1,5 +1,6 @@
 import { nowIso, addDays, minutesBetween, fullName } from '../lib.js';
 import { callStats } from './assistant.js';
+import { REGION_CURRENCY } from '../region.js';
 
 export function computeInsights(db, { days = 30, now = nowIso(), locationId = null } = {}) {
   const since = addDays(now, -days);
@@ -52,7 +53,7 @@ export function computeInsights(db, { days = 30, now = nowIso(), locationId = nu
   const aiResolved = convsInWindow.filter((c) => !c.escalation && c.status !== 'staff').length;
 
   const paid = db.appointments.filter((a) => inLoc(a) && a.paymentStatus === 'paid' && a.paidAt && a.paidAt >= since);
-  const revenue = { collected: paid.reduce((s, a) => s + (a.paidAmount || 0), 0), today: paid.filter((a) => a.paidAt.slice(0, 10) === today).reduce((s, a) => s + (a.paidAmount || 0), 0), byMode: paid.reduce((m, a) => { m[a.paymentMode] = (m[a.paymentMode] || 0) + (a.paidAmount || 0); return m; }, {}), outstanding: db.appointments.filter((a) => inLoc(a) && a.status === 'completed' && a.paymentStatus === 'unpaid' && a.fee).reduce((s, a) => s + a.fee, 0), currency: db.settings.locale?.currencySymbol || '₹' };
+  const revenue = { collected: paid.reduce((s, a) => s + (a.paidAmount || 0), 0), today: paid.filter((a) => a.paidAt.slice(0, 10) === today).reduce((s, a) => s + (a.paidAmount || 0), 0), byMode: paid.reduce((m, a) => { m[a.paymentMode] = (m[a.paymentMode] || 0) + (a.paidAmount || 0); return m; }, {}), outstanding: db.appointments.filter((a) => inLoc(a) && a.status === 'completed' && a.paymentStatus === 'unpaid' && a.fee).reduce((s, a) => s + a.fee, 0), currency: db.settings.locale?.currencySymbol || REGION_CURRENCY };
 
   const group = (key, list) => list.map((x) => {
     const mine = apptsInWindow.filter((a) => a[key] === x.id);

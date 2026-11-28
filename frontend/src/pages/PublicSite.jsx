@@ -4,12 +4,13 @@ import Logo from '../components/Logo.jsx';
 import SiteChat from '../components/SiteChat.jsx';
 import { get, post } from '../lib/api.js';
 import { fmtTime, setLocale } from '../lib/format.js';
+import { APP_LOCALE } from '../lib/region.js';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const LABEL = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 const t12 = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const timeOf = (iso) => fmtTime(iso); // always in the clinic's time zone, wherever the visitor is
-const dayOf = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayOf = (d) => new Date(d + 'T12:00:00').toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 function hoursLine(h) {
   const groups = [];
@@ -28,7 +29,7 @@ export default function PublicSite() {
   useEffect(() => { get(`/api/public/clinic${(() => { const v = new URLSearchParams((window.location.hash.split('?')[1] || '')).get('src'); return v ? `?src=${encodeURIComponent(v)}` : ''; })()}`).then((x) => { setLocale({ timezone: x.timezone }); setC(x); }).catch((e) => setErr(e.message)); }, []);
   if (err) return <div className="site"><SiteStyle /><div className="site-wrap" style={{ padding: 40 }}><h2>This page is not available</h2><p>{err}</p></div></div>;
   if (!c) return <div className="site"><SiteStyle /><div className="site-wrap" style={{ padding: 40 }}>Loading…</div></div>;
-  const fmt = (n) => `${c.currency}${Number(n).toLocaleString('en-IN')}`;
+  const fmt = (n) => `${c.currency}${Number(n).toLocaleString(APP_LOCALE)}`;
   const tel = (c.practice.phone || '').replace(/[^\d+]/g, '');
   const wa = (c.practice.whatsapp || '').replace(/\D/g, '');
   const cats = [...new Set(c.procedures.map((p) => p.category))];

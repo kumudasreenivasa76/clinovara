@@ -1,5 +1,6 @@
+import { regionText } from '../region.js';
 /** Ready-made briefs a clinic can add to its own prompt list. Added prompts start as drafts: an owner or admin approves them before the AI uses them. */
-export const PROMPT_LIBRARY = [
+const PROMPT_LIBRARY_BASE = [
   { key: 'whitening', goal: 'offer', name: 'Teeth whitening offer', about: 'A seasonal whitening promotion', body: 'Write a WhatsApp announcement from {{practice}} to {{firstName}} about professional teeth whitening: {{brief}}. Say who it suits (stains from tea, coffee or age), that {{provider}} checks suitability first, and the validity. End with "reply YES to book a consult". No before/after promises, no medical claims. Under 70 words.' },
   { key: 'kids', goal: 'offer', name: 'Children\'s check-up', about: 'Parents of children under 16', body: 'Write a friendly WhatsApp message from {{practice}} to the parent {{firstName}} about a children\'s dental check-up: early checks catch cavities before they hurt, the visit is short and gentle, reply YES to book. {{brief}}. Under 60 words. Do not scare the parent.' },
   { key: 'aligners', goal: 'offer', name: 'Braces and aligner consult', about: 'Orthodontic consultation camp', body: 'Write a WhatsApp message from {{practice}} to {{firstName}} inviting them to a braces or clear aligner consultation: {{brief}}. Say the consult is without obligation and {{provider}} explains the options and cost. Reply YES to book. Under 70 words. No promises about timing or results.' },
@@ -12,3 +13,6 @@ export const PROMPT_LIBRARY = [
   { key: 'feedback', goal: 'custom', name: 'Private feedback request', about: 'Ask how the visit went, privately', body: 'Write a short WhatsApp message from {{practice}} asking {{firstName}} how their last visit went and inviting them to reply with any concern, which goes straight to the clinic manager. {{brief}}. Under 45 words. Do not mention reviews.' },
   { key: 'monsoon', goal: 'custom', name: 'Seasonal oral-care tip', about: 'A useful tip, no selling', body: 'Write a helpful WhatsApp message from {{practice}} to {{firstName}} with one practical oral-care tip about: {{brief}}. End by saying the team is happy to answer questions here. No offer, no medical claims. Under 50 words.' },
 ];
+
+/** US edition rewrites WhatsApp / EMI wording; India keeps the originals. */
+export const PROMPT_LIBRARY = PROMPT_LIBRARY_BASE.map((p) => ({ ...p, name: regionText(p.name), about: regionText(p.about), body: regionText(p.body) }));

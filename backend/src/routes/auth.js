@@ -5,6 +5,7 @@ import { DEMO } from '../registry.js';
 import { sendEmail, codeEmail, mailConfigured, smsConfigured, canShowDevCodes, isProd } from '../domain/mailer.js';
 import { rateLimit } from '../lib-ratelimit.js';
 import { sendSms, intl } from '../domain/providers.js';
+import { REGION_DIAL, DEMO_STAFF } from '../region.js';
 
 const r = Router();
 const byTarget = (req) => String(req.body?.email || req.body?.phone || '').toLowerCase();
@@ -13,7 +14,7 @@ for (const path of ['/code', '/signup/code']) r.post(path, rateLimit({ name: 'co
 for (const path of ['/verify', '/signup/verify', '/register']) r.post(path, rateLimit({ name: 'verify', windowMs: 10 * 60000, max: 20 }));
 
 /** Sends a one-time code over its channel. Returns the code only when running locally with no provider, so nothing leaks in production. */
-async function deliver({ channel, to, code, purpose, dial = '91' }) {
+async function deliver({ channel, to, code, purpose, dial = REGION_DIAL }) {
   if (channel === 'email') {
     if (mailConfigured()) { const m = codeEmail(code, purpose); await sendEmail({ to, ...m }); return {}; }
   } else if (smsConfigured()) { await sendSms(intl(to, dial), `${code} is your Clinovara verification code. It expires in 10 minutes.`); return {}; }
@@ -39,7 +40,7 @@ const CLINIC_TYPES = ['General dental clinic', 'Multi-specialty dental clinic', 
 function checkPhone(raw, dial) {
   const phone = normPhone(raw);
   if (!phone) bad('A phone number is required');
-  if (String(dial || '91') === '91' ? phone.length !== 10 : phone.length < 6 || phone.length > 14) bad('Enter a valid phone number for the selected country code');
+  if (String(dial || REGION_DIAL) === '91' ? phone.length !== 10 : phone.length < 6 || phone.length > 14) bad('Enter a valid phone number for the selected country code');
   return phone;
 }
 const checkEmail = (e) => { const email = normEmail(e); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) bad('A valid email is required'); return email; };
@@ -54,7 +55,7 @@ r.post('/signup/code', async (req, res) => {
   const last = platform.db.otps.find((o) => o.to === to && o.purpose === 'signup');
   if (last && Date.now() - Date.parse(last.createdAt) < 30000) throw new HttpError(429, 'Please wait 30 seconds before asking for another code');
   const code = issueCode(platform, { channel, to, purpose: 'signup' });
-  res.json({ sent: true, to, channel, ...(await deliver({ channel, to, code, purpose: 'signup', dial: String(b.dial || '91') })) });
+  res.json({ sent: true, to, channel, ...(await deliver({ channel, to, code, purpose: 'signup', dial: String(b.dial || REGION_DIAL) })) });
 });
 
 /** Checks one code. On success the address is marked verified for 30 minutes so /register can complete. */
@@ -87,7 +88,7 @@ r.post('/register', (req, res) => {
   const phoneChecked = phoneVerificationOn();
   if (phoneChecked && !okFor(phone)) bad('Verify your phone number first');
   platform.db.otps = platform.db.otps.filter((o) => !(o.purpose === 'signup-ok' && (o.to === email || o.to === phone)));
-  const user = { id: id('usr'), name: b.name.trim(), email, phone, phoneDial: String(b.dial || '91'), ...hp, emailVerifiedAt: nowIso(), phoneVerifiedAt: phoneChecked ? nowIso() : null, termsAcceptedAt: nowIso(), createdAt: nowIso(), lastLoginAt: nowIso() };
+  const user = { id: id('usr'), name: b.name.trim(), email, phone, phoneDial: String(b.dial || REGION_DIAL), ...hp, emailVerifiedAt: nowIso(), phoneVerifiedAt: phoneChecked ? nowIso() : null, termsAcceptedAt: nowIso(), createdAt: nowIso(), lastLoginAt: nowIso() };
   platform.db.users.push(user);
   const tenant = req.registry.createTenant({ name: b.clinicName.trim(), city: b.city.trim(), ownerId: user.id, demo: !!b.demo });
   const store = req.registry.tenantStore(tenant.id);
@@ -114,7 +115,7 @@ r.post('/demo', (req, res) => {
   const platform = req.registry.platform;
   const tenant = req.registry.ensureDemo();
   const role = ['owner', 'front_desk', 'dentist'].includes(req.body?.role) ? req.body.role : 'owner';
-  const email = role === 'front_desk' ? 'frontdesk@smilecare.example' : role === 'dentist' ? 'vikram@smilecare.example' : DEMO.email;
+  const email = role === 'front_desk' ? DEMO_STAFF.frontDesk.email : role === 'dentist' ? DEMO_STAFF.dentist.email : DEMO.email;
   const user = platform.db.users.find((u) => u.email === email);
   res.json(me(req, createSession(platform, { userId: user.id, tenantId: tenant.id, days: 1 })));
 });
@@ -130,7 +131,7 @@ r.post('/code', async (req, res) => {
   // Same answer whether or not the account exists, so this cannot be used to discover who has an account (in production).
   if (!user) { if (isProd()) return res.json({ sent: true, to, channel }); throw new HttpError(404, 'No account found for that number or email'); }
   const code = issueCode(platform, { channel, to, purpose });
-  res.json({ sent: true, to, channel, ...(await deliver({ channel, to, code, purpose, dial: user.phoneDial || '91' })) });
+  res.json({ sent: true, to, channel, ...(await deliver({ channel, to, code, purpose, dial: user.phoneDial || REGION_DIAL })) });
 });
 r.post('/verify', (req, res) => {
   const platform = req.registry.platform; const b = req.body || {};

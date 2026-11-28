@@ -1,6 +1,7 @@
 import { id, nowIso, addMinutes, addDays, dayKey, localDateTime, overlaps, bad, find, log, fullName } from '../lib.js';
 import { renderTemplate, sendCommunication } from './messaging.js';
 import { emit } from './webhooks.js';
+import { REGION_LOCALE } from '../region.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const ACTIVE = new Set(['scheduled', 'confirmed', 'arrived', 'checked_in', 'ready', 'in_chair']);
@@ -252,8 +253,8 @@ export function publicPatient(p) {
 }
 
 export function fmtWhen(iso) {
-  return new Date(iso).toLocaleString('en-IN', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleString(REGION_LOCALE, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 export function fmtTime(iso) {
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(REGION_LOCALE, { hour: 'numeric', minute: '2-digit' });
 }

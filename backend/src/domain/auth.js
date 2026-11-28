@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { nowIso, addDays, addMinutes, bad, HttpError, id, digits } from '../lib.js';
+import { REGION_DIAL } from '../region.js';
 
 export const ROLES = ['owner', 'admin', 'front_desk', 'dentist', 'hygienist'];
 export const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', front_desk: 'Front desk', dentist: 'Dentist', hygienist: 'Hygienist' };
@@ -56,5 +57,5 @@ export function consumeCode(platform, { to, purpose, code }) {
 }
 
 export const normEmail = (e) => String(e || '').trim().toLowerCase();
-export const normPhone = (p) => digits(p, '91');
+export const normPhone = (p) => digits(p, REGION_DIAL);
 export function publicUser(u) { if (!u) return null; const { passwordHash, passwordSalt, ...rest } = u; void passwordHash; void passwordSalt; return rest; }

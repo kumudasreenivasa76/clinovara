@@ -8,6 +8,7 @@ import { sendCommunication } from '../domain/messaging.js';
 import { addCallback } from '../domain/hours.js';
 import { DRUGS, checkRx } from '../domain/drugs.js';
 import { procedures, feePolicy, priceItem } from '../domain/catalogue.js';
+import { REGION_LOCALE } from '../region.js';
 
 const r = Router();
 
@@ -45,7 +46,7 @@ r.post('/rx', (req, res) => {
   const facts = factsFor(db, patient); const warnings = checkRx(facts, lines.map((l) => l.drugId));
   const high = warnings.filter((w) => w.level === 'high');
   if (high.length && !String(b.overrideReason || '').trim()) bad(`Safety check: ${high.map((w) => `${w.drug}: ${w.text}`).join(' ')} Remove the medicine or write why you are prescribing it anyway.`);
-  const clinic = db.settings.practice; const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  const clinic = db.settings.practice; const date = new Date().toLocaleDateString(REGION_LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
   const age = facts.ageYears != null ? `, ${facts.ageYears} yrs` : '';
   const text = [
     clinic.name, clinic.address || '', clinic.phone || '', '',

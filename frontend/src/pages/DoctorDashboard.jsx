@@ -8,6 +8,7 @@ import { ToothChart, LabCases, CommandBar } from './DoctorTools.jsx';
 import { RxBuilder, PatientImages, Followups } from './DoctorTools2.jsx';
 import { PageHeader, MetricTile, longDate } from '../components/dash.jsx';
 import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Stat, Seg, Modal, Field, useToast } from '../components/ui.jsx';
+import { u, CUR } from '../lib/region.js';
 
 export const DOCTOR_TABS = [
   { id: 'today', label: 'Today', icon: IconStethoscope },
@@ -333,7 +334,7 @@ function FinishVisit({ row, data, onClose, onDone }) {
         </div>}
       </div>}
       {step === 3 && <div className="col">
-        <div className="small muted">Sent to the patient on WhatsApp in their language ({ac?.lang === 'hi' ? 'Hindi' : ac?.lang === 'kn' ? 'Kannada' : 'English'}) as soon as you finish. Pick a template or edit the text; clear it to send nothing.</div>
+        <div className="small muted">Sent to the patient {u('by text', 'on WhatsApp')} in their language ({ac?.lang === 'hi' ? 'Hindi' : ac?.lang === 'kn' ? 'Kannada' : ac?.lang === 'es' ? 'Spanish' : 'English'}) as soon as you finish. Pick a template or edit the text; clear it to send nothing.</div>
         <div className="row wrap gap-6">{(ac?.options || []).map((o) => <button key={o.id} className={`btn sm ${f.aftercare.id === o.id ? 'primary' : ''}`} onClick={() => set('aftercare', { id: o.id, body: o.body })}>{o.name}</button>)}</div>
         <textarea className="input" style={{ minHeight: 150 }} value={f.aftercare.body} onChange={(e) => set('aftercare', { ...f.aftercare, body: e.target.value })} />
       </div>}
@@ -372,8 +373,8 @@ function PlanItemRow({ item, procedures, feePolicy, onChange, onRemove }) {
       </div>
       {custom && <input className="input mt-8" placeholder="Procedure name" value={item.procedure} onChange={(e) => onChange({ procedure: e.target.value })} />}
       <div className="row wrap mt-8">
-        <div className="row gap-4"><span className="tiny muted">₹</span><input className="input" type="number" style={{ width: 100 }} disabled={fixed && !custom} value={item.estCost} placeholder={defaultFee !== '' ? String(defaultFee) : 'Fee'} onChange={(e) => onChange({ estCost: e.target.value })} /></div>
-        {cat && cat.minFee != null && cat.maxFee != null && feePolicy.mode !== 'fixed' && <span className="tiny muted">Clinic range: ₹{cat.minFee}–₹{cat.maxFee} (usually ₹{cat.fee})</span>}
+        <div className="row gap-4"><span className="tiny muted">{CUR}</span><input className="input" type="number" style={{ width: 100 }} disabled={fixed && !custom} value={item.estCost} placeholder={defaultFee !== '' ? String(defaultFee) : 'Fee'} onChange={(e) => onChange({ estCost: e.target.value })} /></div>
+        {cat && cat.minFee != null && cat.maxFee != null && feePolicy.mode !== 'fixed' && <span className="tiny muted">Clinic range: {CUR}{cat.minFee}–{CUR}{cat.maxFee} (usually ₹{cat.fee})</span>}
         {fixed && !custom && <span className="tiny muted">Fee is fixed by the clinic.</span>}
         {(feePolicy.mode !== 'fixed' || custom) && <input className="input grow" style={{ minWidth: 160 }} placeholder="Note (needed if the fee changes)" value={item.note || ''} onChange={(e) => onChange({ note: e.target.value })} />}
       </div>

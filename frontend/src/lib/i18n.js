@@ -1,3 +1,4 @@
+import { IS_US } from './region.js';
 /** Patient-facing strings for the kiosk and the pre-visit form. Add a language by adding a key. Missing keys fall back to English. */
 const STR = {
   en: {
@@ -71,7 +72,13 @@ const STR = {
   },
 };
 
-export const LANGS = [{ code: 'en', name: 'English' }, { code: 'hi', name: 'हिन्दी' }, { code: 'kn', name: 'ಕನ್ನಡ' }];
+// US edition: English wording for US practices (no ABHA or government schemes, "number" rather than "token").
+if (IS_US) Object.assign(STR.en, {
+  welcomeSub: 'Tap below to start. You will confirm who you are, finish any forms, share your insurance card, and sign consent. It takes about two minutes.',
+  insuranceCard: 'Insurance', insTitle: 'Dental insurance', insSub: 'Place your insurance card face up on the scanner and tap Scan, choose your plan type, or type the details.',
+  yourToken: 'Your number', fInsType: 'How will you pay for this visit?',
+});
+export const LANGS = IS_US ? [{ code: 'en', name: 'English' }] : [{ code: 'en', name: 'English' }, { code: 'hi', name: 'हिन्दी' }, { code: 'kn', name: 'ಕನ್ನಡ' }];
 
 export function t(lang, key, vars = {}) {
   const v = STR[lang]?.[key] ?? STR.en[key] ?? key;

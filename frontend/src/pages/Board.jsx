@@ -2,6 +2,7 @@ import Logo from '../components/Logo.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { get } from '../lib/api.js';
+import { APP_LOCALE } from '../lib/region.js';
 
 const spell = (token) => String(token).replace(/(\D)(\d)/, '$1 $2').split('').join(' ');
 
@@ -59,7 +60,7 @@ export default function Board({ locationId }) {
     <div className="tv">
       <header className="tv-head">
         <div className="tv-brand"><div className="brand-mark"><Logo size={40} /></div><div><div className="tv-title">{data?.practice || 'Clinovara'}</div>{data?.location?.name && <div className="tv-sub">{data.location.name}</div>}</div></div>
-        <div className="tv-time"><div className="tv-clock">{clock.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</div><div className="tv-date">{clock.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+        <div className="tv-time"><div className="tv-clock">{clock.toLocaleTimeString(APP_LOCALE, { hour: 'numeric', minute: '2-digit' })}</div><div className="tv-date">{clock.toLocaleDateString(APP_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       </header>
 
       <main className="tv-main">

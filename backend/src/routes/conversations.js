@@ -6,6 +6,7 @@ import { packetFor, sendPacket } from '../domain/visits.js';
 import { emit } from '../domain/webhooks.js';
 import crypto from 'node:crypto';
 import { rateLimit } from '../lib-ratelimit.js';
+import { REGION_DIAL } from '../region.js';
 
 /** A signed-out visitor to a real clinic. The demo clinic keeps the open simulation used by the patient-chat demo page. */
 const isVisitor = (req) => req.role === 'public' && !req.tenant?.demo;
@@ -83,7 +84,7 @@ r.post('/', async (req, res) => {
   const b = visitor ? { text: req.body?.text, contactName: String(req.body?.contactName || '').slice(0, 80), contactPhone: '', channel: 'web', forceNew: true } : (req.body || {});
   const channel = CHANNELS.includes(b.channel) ? b.channel : (db.settings.locale?.defaultChannel || 'web');
   if (!b.text) bad('text is required');
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   let patient = b.patientId ? find(db.patients, b.patientId, 'Patient') : null;
   let candidates = null;
   if (!patient && b.contactPhone) {

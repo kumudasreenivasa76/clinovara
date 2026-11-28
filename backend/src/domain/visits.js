@@ -4,6 +4,7 @@ import { ACTIVE, location } from './scheduling.js';
 import { emit } from './webhooks.js';
 import { assignReceiptNo } from './billing.js';
 import { queueVisitFollowups } from './marketing.js';
+import { REGION_CURRENCY } from '../region.js';
 
 export const FORM_SECTIONS = [
   { key: 'medicalHistory', label: 'Medical history' },
@@ -160,7 +161,7 @@ export function recordPayment(db, appointmentId, { amount, mode, by = 'Front des
   a.paymentStatus = mode === 'Insurance / cashless' ? 'insurance' : 'paid';
   a.paymentMode = mode; a.paidAmount = amount ?? a.fee; a.paidAt = nowIso(); a.paymentReference = reference; a.paymentBy = by;
   assignReceiptNo(db, a);
-  log(db, 'payment', `${by} recorded ${db.settings.locale?.currencySymbol || '₹'}${a.paidAmount} via ${mode} for ${fullName(find(db.patients, a.patientId, 'Patient'))}`, { appointmentId: a.id });
+  log(db, 'payment', `${by} recorded ${db.settings.locale?.currencySymbol || REGION_CURRENCY}${a.paidAmount} via ${mode} for ${fullName(find(db.patients, a.patientId, 'Patient'))}`, { appointmentId: a.id });
   emit(db, 'payment.recorded', { appointmentId: a.id, receiptNo: a.receiptNo, patientId: a.patientId, amount: a.paidAmount, mode, reference });
   return a;
 }

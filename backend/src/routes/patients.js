@@ -2,20 +2,21 @@ import { Router } from 'express';
 import { id, nowIso, bad, find, digits, log, fullName, csvCell, parseCsv } from '../lib.js';
 import { packetStatus } from '../domain/visits.js';
 import { emit } from '../domain/webhooks.js';
+import { REGION_DIAL } from '../region.js';
 
 const r = Router();
 const FIELDS = ['firstName', 'lastName', 'dob', 'gender', 'phone', 'email', 'abhaNumber', 'abhaAddress', 'preferredLanguage', 'locationId', 'city', 'address', 'lastVisit', 'nextRecallDue', 'notes', 'source'];
 const CSV_COLUMNS = ['firstName', 'lastName', 'dob', 'gender', 'phone', 'email', 'abhaNumber', 'preferredLanguage', 'branch', 'city', 'insuranceType', 'insuranceCarrier', 'memberId', 'tpa', 'lastVisit', 'nextRecallDue', 'notes'];
 
 function newPatient(db, b) {
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   return { id: id('pat'), source: String(b.source || '').slice(0, 60), firstName: String(b.firstName || '').trim(), lastName: String(b.lastName || '').trim(), dob: b.dob || '', gender: b.gender || '', phone: digits(b.phone, cc), email: b.email || '', abhaNumber: b.abhaNumber || '', abhaAddress: b.abhaAddress || '', preferredLanguage: b.preferredLanguage || db.settings.locale?.defaultLanguage || 'en', locationId: b.locationId || db.settings.locations?.[0]?.id || null, city: b.city || '', address: b.address || '', insurance: { type: 'self', carrier: '', memberId: '', groupNumber: '', tpa: '', cardScannedAt: null, verified: false, ...(b.insurance || {}) }, lastVisit: b.lastVisit || null, nextRecallDue: b.nextRecallDue || null, notes: b.notes || '', tags: b.tags || [], createdAt: nowIso() };
 }
 
 r.get('/', (req, res) => {
   const db = req.db;
   const q = String(req.query.q || '').toLowerCase().trim();
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   let list = db.patients;
   if (req.query.locationId) list = list.filter((p) => p.locationId === req.query.locationId);
   if (q) list = list.filter((p) => fullName(p).toLowerCase().includes(q) || (digits(q, cc) && digits(p.phone, cc).includes(digits(q, cc))) || (p.email || '').toLowerCase().includes(q) || p.dob === q || (p.abhaNumber || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§'));
@@ -40,7 +41,7 @@ r.post('/import', (req, res) => {
   const rows = parseCsv(text);
   if (rows.length < 2) bad('CSV needs a header row and at least one patient');
   const header = rows[0].map((h) => { const k = h.trim(); const lk = k.toLowerCase(); return ALIASES[lk] || (CSV_COLUMNS.includes(k) ? k : (CSV_COLUMNS.find((c) => c.toLowerCase() === lk) || k)); });
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   let created = 0; let updated = 0; const errors = [];
   rows.slice(1).forEach((cells, i) => {
     const rec = {}; header.forEach((h, j) => { rec[h] = (cells[j] || '').trim(); });
@@ -90,7 +91,7 @@ r.get('/:id', (req, res) => {
 r.patch('/:id', (req, res) => {
   const p = find(req.db.patients, req.params.id, 'Patient');
   const b = req.body || {};
-  for (const k of FIELDS) if (b[k] !== undefined) p[k] = k === 'phone' ? digits(b[k], req.db.settings.locale?.phoneCountryCode || '91') : b[k];
+  for (const k of FIELDS) if (b[k] !== undefined) p[k] = k === 'phone' ? digits(b[k], req.db.settings.locale?.phoneCountryCode || REGION_DIAL) : b[k];
   if (b.insurance) p.insurance = { ...p.insurance, ...b.insurance };
   if (Array.isArray(b.tags)) p.tags = b.tags;
   p.updatedAt = nowIso();

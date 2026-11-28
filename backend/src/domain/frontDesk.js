@@ -13,6 +13,7 @@
 import { nextSlots, bookAppointment, visitType, fmtWhen, ACTIVE, location, defaultLocationId } from './scheduling.js';
 import { fullName, nowIso, dayKey, addDays } from '../lib.js';
 import { isOpen, nextOpening, fmtOpening, addCallback } from './hours.js';
+import { REGION_LOCALE, REGION_CURRENCY } from '../region.js';
 
 const EMERGENCY = ['can\'t breathe', 'cannot breathe', 'trouble breathing', 'difficulty breathing', 'unconscious', 'uncontrolled bleeding', 'won\'t stop bleeding', 'jaw broken', 'broken jaw', 'swelling in my eye', 'swelling to my eye', 'swelling in my neck'];
 const URGENT = ['dard', 'sujan', 'toot gaya', 'khoon', 'pain', 'hurts', 'hurting', 'toothache', 'emergency', 'urgent', 'swelling', 'swollen', 'broken', 'chipped', 'cracked', 'knocked out', 'bleeding', 'abscess', 'lost a crown', 'lost my crown', 'lost a filling', 'lost my filling', 'asap'];
@@ -245,7 +246,7 @@ function startBooking(db, conv, res, vt, t, state, opts = {}) {
   const locationId = preferredLocation(db, t) || state.locationId || patient?.locationId || null;
   const slots = nextSlots(db, { visitTypeId: vt.id, preferredTime: pt, fromDate, locationId, limit: 4 });
   if (!slots.length) return { ...res, intent: 'book', visitTypeId: vt.id, escalate: true, escalationReason: `No availability for ${vt.name}`, state: {}, reply: `I could not find an opening for a ${vt.name.toLowerCase()} that fits. I am asking our team to look at the schedule and get back to you here.` };
-  const feeNote = vt.fee ? ` The fee is ${db.settings.locale?.currencySymbol || '₹'}${vt.fee.toLocaleString('en-IN')}, payable by UPI, cash or card.` : '';
+  const feeNote = vt.fee ? ` The fee is ${db.settings.locale?.currencySymbol || REGION_CURRENCY}${vt.fee.toLocaleString(REGION_LOCALE)}, payable by ${(db.settings.paymentModes || ['cash', 'card']).slice(0, 3).join(', ').toLowerCase()}.` : '';
   return { ...res, intent: 'book', visitTypeId: vt.id, preferredTime: pt, slots, state: { step: 'choose_slot', slots, visitTypeId: vt.id, preferredTime: pt, locationId }, reply: `${article(vt.name)} ${vt.name.toLowerCase()} takes about ${vt.durationMin} minutes.${feeNote} Here is what I have:\n${slotList(slots)}\nReply with the number that works, or tell me another day, time or branch.` };
 }
 
@@ -293,9 +294,9 @@ What you may do: answer the approved FAQs below, collect the reason for a visit,
 
 What you must never do: give clinical advice, discuss diagnoses, medications, doses, x-ray results, or whether something is normal; discuss billing disputes, refunds, complaints, or records requests; or invent availability, prices, or policies not listed here. For any of those, acknowledge warmly, say a team member will follow up here, and set escalate=true with intent clinical, sensitive, or emergency. If someone describes trouble breathing, uncontrolled bleeding, or swelling spreading to the eye or neck, tell them to call 911 or go to the ER and set intent=emergency.
 
-Practice: ${s.practice.name}, ${s.practice.phone}. Branches: ${(s.locations || []).map((l) => `${l.name} — ${l.address}`).join('; ') || s.practice.address}. Hours: ${hours}. Currency: ${s.locale?.currencySymbol || '₹'}. Patients may write in English, Hindi, Kannada or Hinglish; reply in the language they used.
+Practice: ${s.practice.name}, ${s.practice.phone}. Branches: ${(s.locations || []).map((l) => `${l.name} — ${l.address}`).join('; ') || s.practice.address}. Hours: ${hours}. Currency: ${s.locale?.currencySymbol || REGION_CURRENCY}. Patients may write in English, Hindi, Kannada or Hinglish; reply in the language they used.
 Rules: ${s.rules.cancelNoticeHours}-hour cancellation notice. Reminders ${s.rules.reminderHoursBefore.join('h and ')}h before.
-Visit types (id — name, minutes, fee): ${s.visitTypes.map((v) => `${v.id} — ${v.name}, ${v.durationMin} min${v.fee ? `, ${s.locale?.currencySymbol || '₹'}${v.fee}` : ''}`).join('; ')}.
+Visit types (id — name, minutes, fee): ${s.visitTypes.map((v) => `${v.id} — ${v.name}, ${v.durationMin} min${v.fee ? `, ${s.locale?.currencySymbol || REGION_CURRENCY}${v.fee}` : ''}`).join('; ')}.
 Approved FAQs:
 ${s.faqs.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join('\n')}
 

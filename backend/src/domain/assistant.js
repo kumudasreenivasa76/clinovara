@@ -20,6 +20,7 @@ import { isOpen, nextOpening, fmtOpening, addCallback } from './hours.js';
 import { rescheduleAppointment, cancelAppointment, acceptWaitlistOffer } from './scheduling.js';
 import { packetFor, sendPacket } from './visits.js';
 import { emit } from './webhooks.js';
+import { REGION_LOCALE, REGION_DIAL } from '../region.js';
 
 /** The 22 scheduled languages of India plus English. `script` is used for detection. */
 export const LANGUAGES = [
@@ -120,12 +121,12 @@ export const assistantSettings = (db) => (db.settings.assistant ||= { enabled: t
 
 function commonVars(db, call) {
   const opening = nextOpening(db);
-  return { clinic: db.settings.practice.name, opens: opening ? fmtOpening(opening.at) : 'soon', phone: call.phone ? `+${db.settings.locale?.phoneCountryCode || '91'} ${call.phone}` : '', emergency: db.settings.afterHours?.emergency || '' };
+  return { clinic: db.settings.practice.name, opens: opening ? fmtOpening(opening.at) : 'soon', phone: call.phone ? `+${db.settings.locale?.phoneCountryCode || REGION_DIAL} ${call.phone}` : '', emergency: db.settings.afterHours?.emergency || '' };
 }
 
 /** Starts a call: identifies the caller, opens (or reuses) a conversation on the "call" channel, and returns the greeting. */
 export function startCall(db, { phone, contactName = '', at = nowIso(), language = null, externalId = null }) {
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   const num = digits(phone || '', cc);
   const patient = num ? db.patients.find((p) => digits(p.phone, cc) === num) || null : null;
   const lang = language || patient?.preferredLanguage || db.settings.locale?.defaultLanguage || 'en';
@@ -222,7 +223,7 @@ function summarize(db, call) {
   const lines = call.transcript.filter((t) => t.from === 'caller').map((t) => t.text.trim()).filter(Boolean);
   const parts = [];
   if (n.reason) parts.push(n.reason);
-  if (call.appointmentId) { const a = db.appointments.find((x) => x.id === call.appointmentId); if (a) parts.push(`booked ${db.settings.visitTypes.find((v) => v.id === a.visitTypeId)?.name || 'visit'} on ${new Date(a.start).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`); }
+  if (call.appointmentId) { const a = db.appointments.find((x) => x.id === call.appointmentId); if (a) parts.push(`booked ${db.settings.visitTypes.find((v) => v.id === a.visitTypeId)?.name || 'visit'} on ${new Date(a.start).toLocaleString(REGION_LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`); }
   if (n.preferredTime) parts.push(`prefers ${n.preferredTime}`);
   if (n.clinicalQuestion) parts.push(`asked the dentist: "${n.clinicalQuestion.slice(0, 120)}"`);
   if (n.missed.length) parts.push(`could not handle: ${[...new Set(n.missed)].join('; ')}`);

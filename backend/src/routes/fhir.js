@@ -9,13 +9,14 @@ import { id, nowIso, bad, find, digits, HttpError, log, fullName } from '../lib.
 import { bookAppointment } from '../domain/scheduling.js';
 import { packetStatus, FORM_SECTIONS } from '../domain/visits.js';
 import { emit } from '../domain/webhooks.js';
+import { REGION_DIAL } from '../region.js';
 
 const r = Router();
 const ABHA_SYSTEM = 'https://healthid.ndhm.gov.in';
 const LOCAL = 'urn:clinovara:id';
 
 const ref = (type, x) => ({ reference: `${type}/${x}` });
-const phoneE164 = (db, p) => (p ? `+${db.settings.locale?.phoneCountryCode || '91'}${p}` : null);
+const phoneE164 = (db, p) => (p ? `+${db.settings.locale?.phoneCountryCode || REGION_DIAL}${p}` : null);
 
 export function toPatient(db, p) {
   return {
@@ -114,7 +115,7 @@ r.get('/Patient/:id/\\$everything', (req, res) => {
 function upsertPatient(db, body, by) {
   if (body?.resourceType !== 'Patient') bad('Expected a FHIR Patient resource');
   const name = body.name?.[0] || {};
-  const phone = digits(body.telecom?.find((t) => t.system === 'phone')?.value || '', db.settings.locale?.phoneCountryCode || '91');
+  const phone = digits(body.telecom?.find((t) => t.system === 'phone')?.value || '', db.settings.locale?.phoneCountryCode || REGION_DIAL);
   const abha = body.identifier?.find((i) => i.system === ABHA_SYSTEM)?.value || '';
   const localId = body.identifier?.find((i) => i.system === LOCAL)?.value || body.id;
   let p = (localId && db.patients.find((x) => x.id === localId)) || (abha && db.patients.find((x) => x.abhaNumber === abha)) || (phone && body.birthDate && db.patients.find((x) => x.phone === phone && x.dob === body.birthDate)) || null;

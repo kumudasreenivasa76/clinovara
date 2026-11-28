@@ -4,6 +4,7 @@ import { arrivalsBoard, arrive, setVisitStatus, syncVisitMissing, recordPayment,
 import { assignReceiptNo, buildReceipt, sendReceipt } from '../domain/billing.js';
 import { location } from '../domain/scheduling.js';
 import { sweepNoShows, markNoShow, isOpen, nextOpening, fmtOpening } from '../domain/hours.js';
+import { REGION_CURRENCY } from '../region.js';
 
 const r = Router();
 
@@ -15,7 +16,7 @@ r.get('/', (req, res) => {
   const helpRequests = req.db.activity.filter((a) => a.type === 'kiosk_help' && a.open && (!locationId || !a.locationId || a.locationId === locationId));
   const collected = board.filter((r) => r.appointment.paymentStatus === 'paid' && (r.appointment.paidAt || '').slice(0, 10) === date).reduce((s, r) => s + (r.appointment.paidAmount || 0), 0);
   const opening = nextOpening(req.db);
-  res.json({ date, locationId, board, helpRequests, swept: swept.length, open: isOpen(req.db), opensLabel: opening ? fmtOpening(opening.at) : null, callbacks: (req.db.callbacks || []).filter((c) => c.status === 'open').length, missedToday: board.filter((r) => r.stage === 'no_show').length, kioskSessions: req.db.kioskSessions.filter((s) => new Date(s.expiresAt) > new Date()).length, collected, currency: req.db.settings.locale?.currencySymbol || '₹' });
+  res.json({ date, locationId, board, helpRequests, swept: swept.length, open: isOpen(req.db), opensLabel: opening ? fmtOpening(opening.at) : null, callbacks: (req.db.callbacks || []).filter((c) => c.status === 'open').length, missedToday: board.filter((r) => r.stage === 'no_show').length, kioskSessions: req.db.kioskSessions.filter((s) => new Date(s.expiresAt) > new Date()).length, collected, currency: req.db.settings.locale?.currencySymbol || REGION_CURRENCY });
 });
 
 r.post('/:appointmentId/arrive', (req, res) => {

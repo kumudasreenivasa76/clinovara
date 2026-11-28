@@ -4,10 +4,11 @@ import { get, post, put } from '../lib/api.js';
 import { ago, fmtWhen, fmtMoney, LANG_NAME } from '../lib/format.js';
 import { Card, Body, Pill, Empty, usePoll, useAction, Modal, Field, Seg } from '../components/ui.jsx';
 import { MetricTile, HBars, TrendChart, StackBar } from '../components/dash.jsx';
+import { APP_LOCALE, u } from '../lib/region.js';
 
 export const GOAL_LABEL = { thank_you: 'Thank-you', review: 'Review request', welcome: 'Welcome', aftercare: 'Aftercare', birthday: 'Birthday' };
-const EXAMPLES = ['Remind patients their 6-month cleaning is due', 'Wish everyone a happy Diwali in Hindi', 'Win back patients who have not visited in over a year', '20% off teeth whitening this November, valid till the 30th', 'Ask happy patients to refer a family member'];
-const num = (n) => Number(n || 0).toLocaleString('en-IN');
+const EXAMPLES = ['Remind patients their 6-month cleaning is due', u('Wish everyone a happy Thanksgiving, in English and Spanish', 'Wish everyone a happy Diwali in Hindi'), 'Win back patients who have not visited in over a year', '20% off teeth whitening this November, valid till the 30th', 'Ask happy patients to refer a family member'];
+const num = (n) => Number(n || 0).toLocaleString(APP_LOCALE);
 
 /* ---------- Ask AI: describe a goal, get a ready draft ---------- */
 export function AskAI({ onSaved }) {
@@ -195,7 +196,7 @@ export function PromptEditor({ edit, setEdit, goals, onSave, onClose }) {
   const [improved, setImproved] = useState(null);
   const [tested, setTested] = useState(null);
   const improve = () => run(async () => { const r = await post('/api/marketing/prompts/improve', { goal: edit.goal, body: edit.body }); setImproved(r); }, null);
-  const test = () => run(async () => { setTested(await post('/api/marketing/prompts/test', { goal: edit.goal, body: edit.body, brief: 'Example offer text', festival: 'Diwali' })); }, null);
+  const test = () => run(async () => { setTested(await post('/api/marketing/prompts/test', { goal: edit.goal, body: edit.body, brief: 'Example offer text', festival: u('Thanksgiving', 'Diwali') })); }, null);
   return (
     <Modal title={edit.id ? 'Edit prompt' : 'New prompt'} onClose={onClose} wide footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!edit.name || !edit.body} onClick={onSave}>Save</button></>}>
       <div className="grid two">

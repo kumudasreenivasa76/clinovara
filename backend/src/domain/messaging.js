@@ -1,11 +1,12 @@
 import { id, nowIso, log, fullName } from '../lib.js';
 import { whatsappReady, smsReady, sendWhatsApp, sendSms, intl } from './providers.js';
 import { emit } from './webhooks.js';
+import { REGION_LOCALE, REGION_DIAL } from '../region.js';
 
 function fmtWhen(iso) {
-  return new Date(iso).toLocaleString('en-IN', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleString(REGION_LOCALE, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
-function fmtTime(iso) { return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); }
+function fmtTime(iso) { return new Date(iso).toLocaleTimeString(REGION_LOCALE, { hour: 'numeric', minute: '2-digit' }); }
 
 /** Picks the template body in the patient's preferred language, falling back to English. */
 export function templateBody(db, tpl, lang) {
@@ -68,7 +69,7 @@ function dispatchToProvider(db, c, patient) {
   const useWa = c.channel === 'whatsapp' && whatsappReady(); const useSms = c.channel === 'sms' && smsReady();
   if (!patient?.phone || !(useWa || useSms)) return;
   c.delivery = 'queued';
-  const to = intl(patient.phone, db.settings.locale?.phoneCountryCode || '91');
+  const to = intl(patient.phone, db.settings.locale?.phoneCountryCode || REGION_DIAL);
   (useWa ? sendWhatsApp(to, c.body) : sendSms(to, c.body))
     .then(() => { c.delivery = 'sent'; }).catch((e) => { c.delivery = 'failed'; c.deliveryError = e.message; });
 }

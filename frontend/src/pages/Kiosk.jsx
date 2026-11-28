@@ -6,6 +6,7 @@ import { fmtTime, fmtMoney } from '../lib/format.js';
 import { SectionForm } from './Forms.jsx';
 import { Steps, Seg } from '../components/ui.jsx';
 import { t, sectionTitle, LANGS } from '../lib/i18n.js';
+import { IS_US } from '../lib/region.js';
 
 const ORDER = ['medicalHistory', 'dentalConcerns', 'medications', 'allergies'];
 
@@ -114,7 +115,7 @@ function Identify({ session, call, busy, onFound, T }) {
   const ok = mode === 'phone' ? phone.replace(/\D/g, '').length >= 10 : mode === 'abha' ? abha.replace(/\D/g, '').length >= 14 || abha.includes('@') : (lastName && dob);
   return (<>
     <h2>{T('whoAreYou')}</h2>
-    <div className="row gap-6 wrap"><button className={`btn ${mode === 'phone' ? 'primary' : ''}`} onClick={() => setMode('phone')}>{T('mobile')}</button><button className={`btn ${mode === 'abha' ? 'primary' : ''}`} onClick={() => setMode('abha')}>{T('abha')}</button><button className={`btn ${mode === 'name' ? 'primary' : ''}`} onClick={() => setMode('name')}>{T('nameDob')}</button></div>
+    <div className="row gap-6 wrap"><button className={`btn ${mode === 'phone' ? 'primary' : ''}`} onClick={() => setMode('phone')}>{T('mobile')}</button>{!IS_US && <button className={`btn ${mode === 'abha' ? 'primary' : ''}`} onClick={() => setMode('abha')}>{T('abha')}</button>}<button className={`btn ${mode === 'name' ? 'primary' : ''}`} onClick={() => setMode('name')}>{T('nameDob')}</button></div>
     {mode === 'phone' && <input className="input lg" inputMode="tel" placeholder="98450 12345" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus onKeyDown={(e) => e.key === 'Enter' && submit()} />}
     {mode === 'abha' && <input className="input lg" placeholder="91-2345-6789-0123 or name@abdm" value={abha} onChange={(e) => setAbha(e.target.value)} autoFocus onKeyDown={(e) => e.key === 'Enter' && submit()} />}
     {mode === 'name' && <div className="grid two"><input className="input lg" placeholder={T('nameDob').split(' ')[0]} value={lastName} onChange={(e) => setLastName(e.target.value)} autoFocus /><input className="input lg" type="date" value={dob} onChange={(e) => setDob(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} /></div>}

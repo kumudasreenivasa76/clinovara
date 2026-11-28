@@ -3,6 +3,7 @@ import { nowIso, dayKey, addDays, localDateTime, id, log, fullName } from '../li
 import { isHoliday } from './scheduling.js';
 import { renderTemplate, sendCommunication } from './messaging.js';
 import { emit } from './webhooks.js';
+import { REGION_LOCALE } from '../region.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -40,10 +41,10 @@ export function nextOpening(db, at = nowIso(), locationId = null) {
 
 export function fmtOpening(iso) {
   const d = new Date(iso); const today = dayKey(nowIso()); const tomorrow = dayKey(addDays(nowIso(), 1));
-  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const time = d.toLocaleTimeString(REGION_LOCALE, { hour: 'numeric', minute: '2-digit' });
   if (dayKey(iso) === today) return `today at ${time}`;
   if (dayKey(iso) === tomorrow) return `tomorrow at ${time}`;
-  return `${d.toLocaleDateString('en-IN', { weekday: 'long' })} at ${time}`;
+  return `${d.toLocaleDateString(REGION_LOCALE, { weekday: 'long' })} at ${time}`;
 }
 
 /* ---------- Callbacks: after-hours messages, missed calls, missed appointments ---------- */
@@ -70,7 +71,7 @@ export function missedCall(db, { phone, contactName = '', at = nowIso(), by = 'P
     conv = { id: id('cnv'), patientId: patient?.id || null, contactName: name, contactPhone: digitsOnly, channel: 'call', status: 'needs_staff', reason: 'Missed call', createdAt: at, updatedAt: at, messages: [], assignedTo: null, unread: true, ai: {} };
     db.conversations.unshift(conv);
   }
-  conv.messages.push({ id: id('msg'), from: 'patient', text: `[Missed call at ${new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}]`, at, intent: 'missed_call' });
+  conv.messages.push({ id: id('msg'), from: 'patient', text: `[Missed call at ${new Date(at).toLocaleTimeString(REGION_LOCALE, { hour: 'numeric', minute: '2-digit' })}]`, at, intent: 'missed_call' });
   conv.unread = true; conv.updatedAt = at;
   const cb = addCallback(db, { source: 'missed_call', conversationId: conv.id, patientId: patient?.id, contactName: name, contactPhone: digitsOnly, reason: 'Missed call', channel: 'call' });
   const open = isOpen(db, at);
@@ -104,7 +105,7 @@ export function markNoShow(db, a, { by = 'Front desk', now = nowIso() } = {}) {
   const loc = (db.settings.locations || []).find((l) => l.id === a.locationId);
   if (patient) {
     sendCommunication(db, { patientId: patient.id, type: 'missed_appointment', body: renderTemplate(db, 'tpl_missed_appt', { patient, visitType: vt, provider: prov, start: a.start, location: loc }), appointmentId: a.id, by });
-    addCallback(db, { source: 'no_show', appointmentId: a.id, patientId: patient.id, contactName: fullName(patient), contactPhone: patient.phone, reason: `Missed ${vt?.name || 'appointment'} at ${new Date(a.start).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} — offer to rebook`, channel: 'whatsapp' });
+    addCallback(db, { source: 'no_show', appointmentId: a.id, patientId: patient.id, contactName: fullName(patient), contactPhone: patient.phone, reason: `Missed ${vt?.name || 'appointment'} at ${new Date(a.start).toLocaleTimeString(REGION_LOCALE, { hour: 'numeric', minute: '2-digit' })} — offer to rebook`, channel: 'whatsapp' });
   }
   // Free the slot for the waitlist if it is still ahead
   emit(db, 'appointment.no_show', { appointment: a });

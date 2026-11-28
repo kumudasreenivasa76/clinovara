@@ -8,6 +8,7 @@
 import { id, nowIso, fullName } from '../lib.js';
 import { toPatient, toPractitioner, toEncounter, toCarePlan, toCommunication, toAppointment } from '../routes/fhir.js';
 import { emit } from './webhooks.js';
+import { REGION_CURRENCY } from '../region.js';
 
 const ref = (type, x) => ({ reference: `${type}/${x}` });
 const ehrCfg = (db) => (db.settings.integrations ||= {}).ehr ||= { name: '', fhirBaseUrl: '' };
@@ -17,7 +18,7 @@ function notesSections(v, plan, closing) {
   const sec = (title, text) => (text ? { title, text: { status: 'generated', div: `<div xmlns="http://www.w3.org/1999/xhtml">${escapeHtml(text)}</div>` } } : null);
   return [
     sec('Chief complaint', n.chiefComplaint), sec('Findings', n.findings), sec('Procedure done', n.procedureDone), sec('Advice', n.advice), sec('Medicines', n.medicines),
-    plan ? sec('Treatment plan', plan.items.map((i) => `${i.procedure}${i.tooth ? ` (tooth ${i.tooth})` : ''} — ${i.status}${i.estCost ? `, ₹${i.estCost}` : ''}`).join('; ')) : null,
+    plan ? sec('Treatment plan', plan.items.map((i) => `${i.procedure}${i.tooth ? ` (tooth ${i.tooth})` : ''} — ${i.status}${i.estCost ? `, ${REGION_CURRENCY}${i.estCost}` : ''}`).join('; ')) : null,
     closing ? sec('Case closing note', `${closing.outcome ? `Outcome: ${closing.outcome}. ` : ''}${closing.notes || ''}`) : null,
   ].filter(Boolean);
 }

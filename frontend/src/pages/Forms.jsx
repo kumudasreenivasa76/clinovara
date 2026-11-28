@@ -5,6 +5,7 @@ import { get, put } from '../lib/api.js';
 import { fmtWhen } from '../lib/format.js';
 import { Card, Body, Field, Steps, useAction, Pill, Seg } from '../components/ui.jsx';
 import { t, optionPairs, sectionTitle, LANGS } from '../lib/i18n.js';
+import { IS_US } from '../lib/region.js';
 
 const ORDER = ['medicalHistory', 'dentalConcerns', 'medications', 'allergies', 'insurance', 'consent'];
 
@@ -53,8 +54,8 @@ export function SectionForm({ sectionKey, initial = {}, onSave, consentText, lar
         <Field label={T('fSubDob')}><input className="input" type="date" value={d.subscriberDob || ''} onChange={(e) => set('subscriberDob', e.target.value)} /></Field>
       </div>}
       <div className="grid two">
-        <Field label={T('abhaOpt')}><input className="input mono" value={d.abhaNumber || ''} onChange={(e) => set('abhaNumber', e.target.value)} placeholder="91-2345-6789-0123" /></Field>
-        <Field label={T('fAbhaAddr')}><input className="input mono" value={d.abhaAddress || ''} onChange={(e) => set('abhaAddress', e.target.value)} placeholder="name@abdm" /></Field>
+        {!IS_US && <><Field label={T('abhaOpt')}><input className="input mono" value={d.abhaNumber || ''} onChange={(e) => set('abhaNumber', e.target.value)} placeholder="91-2345-6789-0123" /></Field>
+        <Field label={T('fAbhaAddr')}><input className="input mono" value={d.abhaAddress || ''} onChange={(e) => set('abhaAddress', e.target.value)} placeholder="name@abdm" /></Field></>}
       </div>
     </>);
   }

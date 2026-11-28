@@ -12,6 +12,7 @@ import { id, nowIso, addDays, dayKey, log, fullName, bad, find } from '../lib.js
 import { renderTemplate, sendCommunication } from './messaging.js';
 import { emit } from './webhooks.js';
 import { claudeJson, aiOn } from './claudeJson.js';
+import { REGION_LOCALE, IS_US, regionText } from '../region.js';
 
 export const GOALS = [
   { id: 'thank_you', name: 'Thank-you after visit', hint: 'Warm note the day of the visit' },
@@ -62,7 +63,7 @@ export function defaultPrompts() {
     { id: 'pr_birthday', goal: 'birthday', name: 'Birthday wish', status: 'draft', body: 'Write a short, warm WhatsApp birthday wish from {{practice}} to {{firstName}}. One or two sentences, genuine and not salesy. No offer, no medical content. Language: {{language}}. Under 35 words.' },
     { id: 'pr_welcome', goal: 'welcome', name: 'New patient welcome', status: 'draft', body: 'Write a warm WhatsApp message from {{practice}} to {{firstName}} after their first visit with {{provider}}: thank them for choosing us, say this number is the quickest way to book, ask questions or reschedule, and that we will remind them when their next check-up is due. Under 60 words.' },
     { id: 'pr_aftercare', goal: 'aftercare', name: 'Aftercare check-in', status: 'draft', body: 'Write a caring WhatsApp message from {{practice}} to {{firstName}} the day after their {{visitType}} with {{provider}}: ask how they are feeling, say mild soreness can be normal, and that if there is severe pain, swelling or bleeding they should reply here or call us right away. Do not give medicine advice. Under 60 words.' },
-  ];
+  ].map((p) => ({ ...p, body: regionText(p.body) }));
 }
 
 export function defaultMarketingSettings() {
@@ -140,14 +141,17 @@ const RULE_COPY = {
   custom: { en: '{{brief}}', hi: '{{brief}}' },
 };
 
+// US edition: SMS-first wording, and Spanish instead of Hindi/Kannada rule copy (Claude drafts any language).
+if (IS_US) for (const c of Object.values(RULE_COPY)) { c.en = regionText(c.en); delete c.hi; delete c.kn; }
+
 export function renderCopy(db, body, ctx) {
   const m = marketingSettings(db);
   const cleaning = db.settings.visitTypes.find((v) => v.id === 'vt_cleaning');
-  const vars = { practice: db.settings.practice.name, firstName: ctx.patient?.firstName || 'there', provider: ctx.provider?.name || 'your dentist', visitType: ctx.visitType?.name || 'visit', location: ctx.location?.name || db.settings.locations?.[0]?.name || '', reviewLink: m.googleReviewUrl || '[add your Google review link in Marketing → Settings]', cleaningFee: (cleaning?.fee || 0).toLocaleString('en-IN'), treatment: ctx.treatment || 'the recommended treatment', festival: ctx.festival || 'festival', brief: ctx.brief || '', language: ctx.lang || 'en' };
+  const vars = { practice: db.settings.practice.name, firstName: ctx.patient?.firstName || 'there', provider: ctx.provider?.name || 'your dentist', visitType: ctx.visitType?.name || 'visit', location: ctx.location?.name || db.settings.locations?.[0]?.name || '', reviewLink: m.googleReviewUrl || '[add your Google review link in Marketing → Settings]', cleaningFee: (cleaning?.fee || 0).toLocaleString(REGION_LOCALE), treatment: ctx.treatment || 'the recommended treatment', festival: ctx.festival || 'festival', brief: ctx.brief || '', language: ctx.lang || 'en' };
   return String(body || '').replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
 }
 
-const LANG_WORD = (lang) => (lang === 'hi' ? 'Hindi (Devanagari)' : lang === 'kn' ? 'Kannada' : 'English');
+const LANG_WORD = (lang) => (lang === 'hi' ? 'Hindi (Devanagari)' : lang === 'kn' ? 'Kannada' : lang === 'es' ? 'Spanish' : 'English');
 export const DRAFT_SCHEMA = { type: 'object', properties: { body: { type: 'string' }, notes: { type: 'string', description: 'What a reviewer should check before approving' } }, required: ['body', 'notes'], additionalProperties: false };
 
 export function marketingSystem(db, lang) {

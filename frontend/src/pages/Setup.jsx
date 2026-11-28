@@ -6,6 +6,7 @@ import { Field, useAction, useToast } from '../components/ui.jsx';
 import { TeamInvites } from './Onboarding.jsx';
 import Logo from '../components/Logo.jsx';
 import { navigate } from '../App.jsx';
+import { APP_LOCALE, APP_TZ, u, CUR } from '../lib/region.js';
 
 const STEPS = [
   { key: 'clinic', label: 'Clinic', title: 'Where is your clinic?', sub: 'Patients see this on reminders, the kiosk and receipts.', core: 'profile' },
@@ -89,7 +90,7 @@ export default function Setup({ session }) {
           <div className="ob-brand"><div className="brand-mark"><Logo /></div><span>Clinovara</span></div>
           <div className="ob-hero"><h2>Your clinic is created.</h2><p>Four short screens and you are ready to take bookings, check patients in and see your day at a glance.</p></div>
           <ol className="ob-steps static">{STEPS.slice(0, 4).map((x, j) => <li key={x.key}><div><span className="ob-dot">{j + 1}</span><span>{x.sub.replace(/\.$/, '')}</span></div></li>)}</ol>
-          <div className="ob-foot"><span>Free for 30 days. Trial runs until {new Date(ob.tenant.trialEndsAt).toLocaleDateString('en-IN')}.</span></div>
+          <div className="ob-foot"><span>Free for 30 days. Trial runs until {new Date(ob.tenant.trialEndsAt).toLocaleDateString(APP_LOCALE)}.</span></div>
         </aside>
         <div className="ob-main center">
           <div className="setup-card col gap-16 welcome-card">
@@ -169,7 +170,7 @@ export default function Setup({ session }) {
 
         {step.key === 'clinic' && <div className="setup-card col">
           <Field label="Clinic name"><input className="input" {...pr('name')} /></Field>
-          <Field label="Street address" hint="As patients should find it on a map"><input className="input" placeholder="12, 100 Feet Road, Indiranagar" {...pr('address')} autoFocus /></Field>
+          <Field label="Street address" hint="As patients should find it on a map"><input className="input" placeholder={u('600 Congress Ave, Suite 210', '12, 100 Feet Road, Indiranagar')} {...pr('address')} autoFocus /></Field>
           <div className="grid three">
             <Field label="City"><input className="input" {...pr('city')} /></Field>
             <Field label="State">{s.practice.country && s.practice.country !== 'India' ? <input className="input" {...pr('state')} /> : <select className="input" {...pr('state')}><option value="">Choose…</option>{STATES.map((x) => <option key={x}>{x}</option>)}</select>}</Field>
@@ -188,8 +189,8 @@ export default function Setup({ session }) {
                 <Field label="Dental council registration" hint="e.g. KSDC A-12345"><input className="input" {...pr('registrationNumber')} /></Field>
                 <Field label="Clinic license / Clinical Establishments no."><input className="input" {...pr('clinicalEstablishmentNo')} /></Field>
                 <Field label="Business registration number"><input className="input" {...pr('businessRegistrationNumber')} /></Field>
-                <Field label="GSTIN" hint="Printed on receipts"><input className="input mono" {...pr('gstin')} /></Field>
-                <Field label="Time zone"><select className="input" value={s.locale?.timezone || 'Asia/Kolkata'} onChange={(e) => up({ locale: { ...s.locale, timezone: e.target.value } })}>{TIMEZONES.map((z) => <option key={z}>{z}</option>)}</select></Field>
+                <Field label={u('Tax ID (EIN, optional)', 'GSTIN')} hint="Printed on receipts"><input className="input mono" {...pr('gstin')} /></Field>
+                <Field label="Time zone"><select className="input" value={s.locale?.timezone || APP_TZ} onChange={(e) => up({ locale: { ...s.locale, timezone: e.target.value } })}>{TIMEZONES.map((z) => <option key={z}>{z}</option>)}</select></Field>
                 <Field label="Number of locations"><input className="input" {...prNum('locationCount')} /></Field>
               </div>
               <Field label="Clinic logo" hint="PNG or JPG, up to 300 KB">
@@ -227,7 +228,7 @@ export default function Setup({ session }) {
             <div className="grid three">
               <Field label="Name"><input className="input" placeholder="Dr. Ananya Rao" value={p.name} onChange={(e) => setProv(idx, { name: e.target.value })} autoFocus={idx === 0} /></Field>
               <Field label="Specialty"><select className="input" value={p.specialty || 'General dentist'} onChange={(e) => setProv(idx, { specialty: e.target.value, role: e.target.value === 'Hygienist' ? 'Hygienist' : 'Dentist' })}>{SPECIALTIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
-              <Field label="Consultation fee (₹)"><input className="input" type="number" min="0" value={p.consultationFee || ''} onChange={(e) => setProv(idx, { consultationFee: Number(e.target.value) })} /></Field>
+              <Field label={`Consultation fee (${CUR})`}><input className="input" type="number" min="0" value={p.consultationFee || ''} onChange={(e) => setProv(idx, { consultationFee: Number(e.target.value) })} /></Field>
             </div>
             <div className="row between"><span className="tiny muted">Qualifications and council registration can be added later.</span>{s.providers.length > 1 && <button className="btn sm ghost" onClick={() => up({ providers: s.providers.filter((_, j) => j !== idx) })}><IconTrash size={14} />Remove</button>}</div>
           </div>)}
@@ -240,7 +241,7 @@ export default function Setup({ session }) {
 
         {step.key === 'services' && <div className="col gap-16">
           <div className="setup-card col">
-            <div className="vt-head tiny muted"><span>Visit type</span><span>Minutes</span><span>Fee (₹)</span><span /></div>
+            <div className="vt-head tiny muted"><span>Visit type</span><span>Minutes</span><span>Fee ({CUR})</span><span /></div>
             {s.visitTypes.map((v, idx) => <div className="vt-row" key={v.id}>
               <input className="input" value={v.name} onChange={(e) => setVt(idx, { name: e.target.value })} />
               <input className="input" type="number" min="5" step="5" value={v.durationMin} onChange={(e) => setVt(idx, { durationMin: Number(e.target.value) })} />

@@ -7,6 +7,7 @@ import { Router } from 'express';
 import { nowIso, log } from '../lib.js';
 import { VISIT_TYPE_PRESETS, defaultHolidays } from '../seed.js';
 import { templateBody } from '../domain/messaging.js';
+import { IS_US } from '../region.js';
 
 const r = Router();
 
@@ -15,9 +16,9 @@ export const STEPS = [
   { key: 'profile', title: 'Clinic profile', hint: 'Name, contact, registrations', core: true, minutes: 3 },
   { key: 'branches', title: 'Branches & hours', hint: 'Address, timings, holidays, chairs', core: true, minutes: 3 },
   { key: 'team', title: 'Dentists & team', hint: 'Dentists, hygienists, staff logins', core: true, minutes: 4 },
-  { key: 'services', title: 'Services & fees', hint: 'Visit types, durations, ₹', core: true, minutes: 3 },
+  { key: 'services', title: 'Services & fees', hint: IS_US ? 'Visit types, durations, $' : 'Visit types, durations, ₹', core: true, minutes: 3 },
   { key: 'launch', title: 'Go live', hint: 'Kiosk, display, test booking', core: true, minutes: 2 },
-  { key: 'payments', title: 'Payments & schemes', hint: 'UPI, cards, cashless, PM-JAY, CGHS', minutes: 2 },
+  { key: 'payments', title: 'Payments & schemes', hint: IS_US ? 'Cards, HSA/FSA, PPO plans, Medicaid' : 'UPI, cards, cashless, PM-JAY, CGHS', minutes: 2 },
   { key: 'languages', title: 'Languages & messages', hint: 'WhatsApp, Hindi/Kannada templates', minutes: 3 },
   { key: 'frontdesk', title: 'AI front desk', hint: 'Approved answers, escalation, Claude', minutes: 5 },
   { key: 'patients', title: 'Patients', hint: 'Import from your current software', minutes: 5 },

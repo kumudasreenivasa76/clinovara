@@ -5,6 +5,7 @@ import { get, put, post } from '../lib/api.js';
 import { Card, Body, Field, useAction, Pill, useToast } from '../components/ui.jsx';
 import { fmtMoney } from '../lib/format.js';
 import { navigate } from '../App.jsx';
+import { APP_LOCALE, APP_TZ, u, CUR } from '../lib/region.js';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Dhaka', 'Asia/Kathmandu', 'Asia/Colombo', 'Europe/London', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Australia/Sydney'];
@@ -32,7 +33,7 @@ export default function Onboarding({ session }) {
   return (
     <div className="onboard">
       <aside className="onboard-side">
-        <div className="row" style={{ padding: '4px 8px 14px' }}><IconRocket size={20} className="muted" /><div><div className="strong">Set up {me.tenant.name}</div><div className="tiny muted">{ob.percent}% of essentials · trial until {new Date(ob.tenant.trialEndsAt).toLocaleDateString('en-IN')}</div></div></div>
+        <div className="row" style={{ padding: '4px 8px 14px' }}><IconRocket size={20} className="muted" /><div><div className="strong">Set up {me.tenant.name}</div><div className="tiny muted">{ob.percent}% of essentials · trial until {new Date(ob.tenant.trialEndsAt).toLocaleDateString(APP_LOCALE)}</div></div></div>
         <div className="steps" style={{ margin: '0 8px 12px' }}>{ob.steps.filter((x) => x.core).map((x) => <span key={x.key} className={x.done ? 'done' : ''} />)}</div>
         {[['Essential', (x) => x.core], ['Finish later (optional)', (x) => !x.core]].map(([title, pick]) => <React.Fragment key={title}>
           <div className="tiny muted strong" style={{ padding: '10px 8px 4px', textTransform: 'uppercase', letterSpacing: '.04em' }}>{title}</div>
@@ -67,7 +68,7 @@ export default function Onboarding({ session }) {
                 <Field label="Number of dentists"><input className="input" type="number" min="0" value={s.practice.dentistCount ?? ''} onChange={(e) => up({ practice: { ...s.practice, dentistCount: e.target.value === '' ? '' : Number(e.target.value) } })} /></Field>
                 <Field label="Number of dental chairs"><input className="input" type="number" min="0" value={s.practice.chairCount ?? ''} onChange={(e) => up({ practice: { ...s.practice, chairCount: e.target.value === '' ? '' : Number(e.target.value) } })} /></Field>
                 <Field label="Number of locations"><input className="input" type="number" min="1" value={s.practice.locationCount ?? ''} onChange={(e) => up({ practice: { ...s.practice, locationCount: e.target.value === '' ? '' : Number(e.target.value) } })} /></Field>
-                <Field label="Time zone"><select className="input" value={s.locale?.timezone || 'Asia/Kolkata'} onChange={(e) => up({ locale: { ...s.locale, timezone: e.target.value } })}>{TIMEZONES.map((z) => <option key={z}>{z}</option>)}</select></Field>
+                <Field label="Time zone"><select className="input" value={s.locale?.timezone || APP_TZ} onChange={(e) => up({ locale: { ...s.locale, timezone: e.target.value } })}>{TIMEZONES.map((z) => <option key={z}>{z}</option>)}</select></Field>
                 <Field label="Business registration number"><input className="input" value={s.practice.businessRegistrationNumber || ''} onChange={(e) => up({ practice: { ...s.practice, businessRegistrationNumber: e.target.value } })} /></Field>
               </div>
               <Field label="Clinic logo" hint="PNG or JPG, up to 300 KB. Working days and hours are set per branch in the next step.">
@@ -78,7 +79,7 @@ export default function Onboarding({ session }) {
               <div className="grid three">
                 <Field label="Dental council registration (clinic / lead dentist)" hint="e.g. KSDC A-12345"><input className="input" value={s.practice.registrationNumber || ''} onChange={(e) => up({ practice: { ...s.practice, registrationNumber: e.target.value } })} /></Field>
                 <Field label="Clinical Establishments Act reg. no." hint="Where your state requires it"><input className="input" value={s.practice.clinicalEstablishmentNo || ''} onChange={(e) => up({ practice: { ...s.practice, clinicalEstablishmentNo: e.target.value } })} /></Field>
-                <Field label="GSTIN (optional)" hint="Printed on receipts"><input className="input mono" value={s.practice.gstin || ''} onChange={(e) => up({ practice: { ...s.practice, gstin: e.target.value } })} /></Field>
+                <Field label={u('Tax ID (EIN, optional)', 'GSTIN (optional)')} hint="Printed on receipts"><input className="input mono" value={s.practice.gstin || ''} onChange={(e) => up({ practice: { ...s.practice, gstin: e.target.value } })} /></Field>
               </div>
             </Body></Card>}
 
@@ -112,7 +113,7 @@ export default function Onboarding({ session }) {
                   <Field label="Qualifications"><input className="input" value={p.qualifications || ''} onChange={(e) => list('providers', idx, { qualifications: e.target.value })} placeholder="BDS, MDS" /></Field>
                   <Field label="Dental council reg. no."><input className="input" value={p.councilRegNo || ''} onChange={(e) => list('providers', idx, { councilRegNo: e.target.value })} /></Field>
                   <Field label="ABDM HPR ID (optional)"><input className="input mono" value={p.hprId || ''} onChange={(e) => list('providers', idx, { hprId: e.target.value })} /></Field>
-                  <Field label="Consultation fee (₹)"><input className="input" type="number" value={p.consultationFee || 0} onChange={(e) => list('providers', idx, { consultationFee: Number(e.target.value) })} /></Field>
+                  <Field label={`Consultation fee (${CUR})`}><input className="input" type="number" value={p.consultationFee || 0} onChange={(e) => list('providers', idx, { consultationFee: Number(e.target.value) })} /></Field>
                   <Field label="Works at"><div className="row wrap gap-6">{s.locations.map((l) => <label key={l.id} className="check small"><input type="checkbox" checked={(p.locationIds || []).includes(l.id)} onChange={(e) => list('providers', idx, { locationIds: e.target.checked ? [...(p.locationIds || []), l.id] : (p.locationIds || []).filter((x) => x !== l.id) })} />{l.name}</label>)}</div></Field>
                 </div><div className="row mt-8" style={{ justifyContent: 'flex-end' }}><button className="btn sm ghost" onClick={() => remove('providers', idx)}><IconTrash size={14} />Remove</button></div></div>)}
               </Body></Card>
@@ -124,14 +125,14 @@ export default function Onboarding({ session }) {
               {s.visitTypes.map((v, idx) => <div className="card soft" style={{ padding: 12 }} key={v.id}><div className="grid two">
                 <Field label="Name"><input className="input" value={v.name} onChange={(e) => list('visitTypes', idx, { name: e.target.value })} /></Field>
                 <div className="row"><Field label="Minutes"><input className="input" type="number" style={{ width: 80 }} value={v.durationMin} onChange={(e) => list('visitTypes', idx, { durationMin: Number(e.target.value) })} /></Field><Field label="Fee (₹)"><input className="input" type="number" style={{ width: 100 }} value={v.fee || 0} onChange={(e) => list('visitTypes', idx, { fee: Number(e.target.value) })} /></Field><Field label="Who"><select className="input" value={v.providerRole || ''} onChange={(e) => list('visitTypes', idx, { providerRole: e.target.value })}><option value="">Any</option><option>Dentist</option><option>Hygienist</option></select></Field></div>
-              </div><Field label="Words patients use (English / Hindi / Kannada / Hinglish, comma separated)"><input className="input" value={v.keywords.join(', ')} onChange={(e) => list('visitTypes', idx, { keywords: e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) })} /></Field><div className="row mt-8" style={{ justifyContent: 'flex-end' }}><button className="btn sm ghost" onClick={() => remove('visitTypes', idx)}><IconTrash size={14} />Remove</button></div></div>)}
+              </div><Field label={u('Words patients use (English and Spanish, comma separated)', 'Words patients use (English / Hindi / Kannada / Hinglish, comma separated)')}><input className="input" value={v.keywords.join(', ')} onChange={(e) => list('visitTypes', idx, { keywords: e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) })} /></Field><div className="row mt-8" style={{ justifyContent: 'flex-end' }}><button className="btn sm ghost" onClick={() => remove('visitTypes', idx)}><IconTrash size={14} />Remove</button></div></div>)}
             </Body></Card>}
 
             {step.key === 'payments' && <div className="grid two">
               <Card title="Payment modes"><Body className="col">
                 <Field label="Modes offered at the desk (comma separated)"><input className="input" value={(s.paymentModes || []).join(', ')} onChange={(e) => up({ paymentModes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
                 <Field label="Payment & pricing answer the AI gives"><textarea className="input" style={{ minHeight: 120 }} value={s.faqs.find((f) => f.id === 'faq_payment')?.answer || ''} onChange={(e) => up({ faqs: s.faqs.map((f) => (f.id === 'faq_payment' ? { ...f, answer: e.target.value } : f)) })} /></Field>
-                <div className="tiny muted">Mention your consultation and cleaning fees in ₹ so the AI can quote them.</div>
+                <div className="tiny muted">Mention your consultation and cleaning fees in {CUR} so the AI can quote them.</div>
               </Body></Card>
               <Card title="Insurance & schemes you accept" actions={<button className="btn sm" onClick={() => up({ insuranceOptions: [...(s.insuranceOptions || []), { id: `ins_${Date.now().toString(36)}`, label: 'New scheme', examples: '' }] })}><IconPlus size={14} /></button>}><Body className="col">
                 {(s.insuranceOptions || []).map((o, idx) => <div className="row" key={o.id}><input className="input" value={o.label} onChange={(e) => list('insuranceOptions', idx, { label: e.target.value })} /><input className="input" placeholder="Insurers / TPAs you are empanelled with" value={o.examples || ''} onChange={(e) => list('insuranceOptions', idx, { examples: e.target.value })} /><button className="btn sm ghost icon" disabled={o.id === 'self'} onClick={() => remove('insuranceOptions', idx)}><IconTrash size={14} /></button></div>)}
@@ -236,7 +237,7 @@ function PatientsStep({ onDone }) {
   useEffect(() => { get('/api/patients').then((p) => setCount(p.length)).catch(() => {}); }, [result]);
   return (
     <Card title="Bring your patients"><Body className="col">
-      <div className="small muted">{count === null ? '' : `${count} patients on file. `}Export a CSV from your current software (Dentee, Carestack, Practo, Excel) and drop it here. We recognise name, mobile, DOB (dd/mm/yyyy), gender, ABHA, insurer, policy number, branch, language and notes. Existing patients are updated, not duplicated.</div>
+      <div className="small muted">{count === null ? '' : `${count} patients on file. `}Export a CSV from your current software ({u('Dentrix, Open Dental, Eaglesoft, Curve, Excel', 'Dentee, Carestack, Practo, Excel')}) and drop it here. We recognise name, mobile, DOB (dd/mm/yyyy), gender, ABHA, insurer, policy number, branch, language and notes. Existing patients are updated, not duplicated.</div>
       <label className="btn" style={{ alignSelf: 'flex-start' }}><IconUpload size={16} />Choose CSV file<input type="file" accept=".csv,text/csv" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) f.text().then(setCsv); }} /></label>
       <textarea className="input mono" style={{ minHeight: 120 }} placeholder={'Name,Mobile,DOB,Insurer,Policy no\nRavi Kumar,9900011122,15/08/1985,Star Health,SH-1'} value={csv} onChange={(e) => setCsv(e.target.value)} />
       <div className="row"><button className="btn primary" disabled={busy || !csv.trim()} onClick={() => run(async () => { const r = await post('/api/patients/import', { csv }); setResult(r); await onDone(); }, 'Import finished')}><IconUpload size={16} />Import</button><a className="btn ghost" href="#/patients">Or add patients one by one</a></div>

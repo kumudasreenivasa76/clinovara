@@ -3,6 +3,7 @@ import { IconPhone, IconMessage, IconWorld, IconUserPlus, IconRobot, IconHandSto
 import { get, post } from '../lib/api.js';
 import { ago, fmtWhen, fmtPhone, fullName } from '../lib/format.js';
 import { Card, Pill, Avatar, Empty, usePoll, useAction, Seg, Modal, Field } from '../components/ui.jsx';
+import { u } from '../lib/region.js';
 
 const CH_ICON = { call: IconPhone, sms: IconMessage, web: IconWorld, whatsapp: IconBrandWhatsapp };
 
@@ -19,7 +20,7 @@ export default function Inbox() {
   return (
     <>
       <div className="page-head">
-        <div><h1>Front desk inbox</h1><p>The AI answers WhatsApp, calls, texts and web chats in English, Hindi, Kannada or Hinglish within practice rules, and hands anything clinical or sensitive to you.</p></div>
+        <div><h1>Front desk inbox</h1><p>The AI answers {u('texts, calls and web chats in English or Spanish', 'WhatsApp, calls, texts and web chats in English, Hindi, Kannada or Hinglish')} within practice rules, and hands anything clinical or sensitive to you.</p></div>
         <Seg value={filter} onChange={setFilter} options={[{ value: 'open', label: `Open (${(data || []).filter((c) => c.status !== 'closed').length})` }, { value: 'needs_staff', label: `Needs staff (${(data || []).filter((c) => c.status === 'needs_staff').length})` }, { value: 'ai', label: 'AI handling' }, { value: 'staff', label: 'With staff' }, { value: 'closed', label: 'Closed' }]} />
       </div>
       <div className="grid split" style={{ height: 'calc(100vh - 150px)', minHeight: 520 }}>

@@ -8,6 +8,7 @@ import { Router } from 'express';
 import { id, nowIso, dayKey, digits, bad, find, log, fullName, HttpError } from '../lib.js';
 import { ACTIVE, location } from '../domain/scheduling.js';
 import { FORM_SECTIONS, packetFor, updateSection, arrive, syncVisitMissing, packetStatus } from '../domain/visits.js';
+import { REGION_CURRENCY, REGION_DIAL } from '../region.js';
 
 const r = Router();
 
@@ -32,7 +33,7 @@ function view(db, s) {
   return {
     ...base,
     patient: { firstName: patient.firstName, lastInitial: patient.lastName[0] + '.', insuranceOnFile: !!(patient.insurance?.carrier || patient.insurance?.type === 'self'), insuranceCarrier: patient.insurance?.carrier || '', insuranceType: patient.insurance?.type || '', preferredLanguage: patient.preferredLanguage || 'en', abhaOnFile: !!patient.abhaNumber },
-    appointment: { start: a.start, visitType: db.settings.visitTypes.find((v) => v.id === a.visitTypeId)?.name, provider: db.settings.providers.find((p) => p.id === a.providerId)?.name, location: location(db, a.locationId)?.name, fee: a.fee, paymentStatus: a.paymentStatus, currency: db.settings.locale?.currencySymbol || '₹' },
+    appointment: { start: a.start, visitType: db.settings.visitTypes.find((v) => v.id === a.visitTypeId)?.name, provider: db.settings.providers.find((p) => p.id === a.providerId)?.name, location: location(db, a.locationId)?.name, fee: a.fee, paymentStatus: a.paymentStatus, currency: db.settings.locale?.currencySymbol || REGION_CURRENCY },
     forms: { status: packetStatus(pk), sections: FORM_SECTIONS.map((sec) => ({ key: sec.key, label: sec.label, complete: !!pk.sections[sec.key]?.complete, data: pk.sections[sec.key]?.data || {}, prefilled: !!pk.sections[sec.key]?.prefilled })) },
     consentText: db.settings.consentText,
     visit: visit ? { status: visit.status, token: visit.token, missing: visit.missing, insuranceScannedAt: visit.insuranceScannedAt, consentSignedAt: visit.consentSignedAt } : null,
@@ -71,7 +72,7 @@ r.post('/sessions/:id/identify', (req, res) => {
     checkIn(db, s, p, a); req.store.save(); return res.json(view(db, s));
   }
   let matches = [];
-  const cc = db.settings.locale?.phoneCountryCode || '91';
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
   if (b.phone) matches = db.patients.filter((p) => digits(p.phone, cc) === digits(b.phone, cc));
   else if (b.lastName && b.dob) matches = db.patients.filter((p) => p.lastName.toLowerCase() === String(b.lastName).toLowerCase().trim() && p.dob === b.dob);
   else if (b.abha) matches = db.patients.filter((p) => p.abhaNumber && (p.abhaNumber.replace(/\D/g, '') === String(b.abha).replace(/\D/g, '') || p.abhaAddress === b.abha));

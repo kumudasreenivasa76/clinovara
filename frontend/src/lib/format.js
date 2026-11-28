@@ -1,3 +1,4 @@
+import { IS_US } from './region.js';
 export const pad = (n) => String(n).padStart(2, '0');
 /** Calendar day in the clinic's time zone, so "today" is the clinic's today whatever the device's zone is. */
 export const dayKey = (d = new Date()) => new Date(d).toLocaleDateString('en-CA', { timeZone: LOCALE.timezone || undefined });
@@ -19,8 +20,11 @@ export function zonedToIso(day, hour, minute = 0) {
 export const todayKey = () => dayKey(new Date());
 export const addDaysKey = (key, n) => { const [y, m, d] = key.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
 
-let LOCALE = { currencySymbol: '₹', numberLocale: 'en-IN', phoneCountryCode: '91', dateLocale: 'en-IN', timezone: 'Asia/Kolkata' };
-export function setLocale(l) { if (l) LOCALE = { ...LOCALE, ...l, dateLocale: l.numberLocale || 'en-IN' }; }
+const BASE_LOCALE = IS_US
+  ? { currencySymbol: '$', numberLocale: 'en-US', phoneCountryCode: '1', dateLocale: 'en-US', timezone: 'America/Chicago' }
+  : { currencySymbol: '₹', numberLocale: 'en-IN', phoneCountryCode: '91', dateLocale: 'en-IN', timezone: 'Asia/Kolkata' };
+let LOCALE = { ...BASE_LOCALE };
+export function setLocale(l) { if (l) LOCALE = { ...LOCALE, ...l, dateLocale: l.numberLocale || BASE_LOCALE.dateLocale }; }
 export const getLocale = () => LOCALE;
 
 export const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString(LOCALE.dateLocale, { hour: 'numeric', minute: '2-digit', timeZone: LOCALE.timezone || undefined }) : '');
@@ -50,7 +54,7 @@ export function minutesSince(iso, now = Date.now()) { return Math.max(0, Math.ro
 
 export const fullName = (p) => (p ? `${p.firstName || ''} ${p.lastName || ''}`.trim() : 'Unknown');
 export const initials = (p) => (p ? `${(p.firstName || '?')[0]}${(p.lastName || '')[0] || ''}`.toUpperCase() : '?');
-export const LANG_NAME = { en: 'English', hi: 'हिन्दी', kn: 'ಕನ್ನಡ', ta: 'தமிழ்', te: 'తెలుగు', mr: 'मराठी', bn: 'বাংলা' };
+export const LANG_NAME = { en: 'English', es: 'Español', hi: 'हिन्दी', kn: 'ಕನ್ನಡ', ta: 'தமிழ்', te: 'తెలుగు', mr: 'मराठी', bn: 'বাংলা' };
 
 export const STATUS_LABEL = {
   scheduled: 'Scheduled', confirmed: 'Confirmed', arrived: 'Arrived', checked_in: 'Checked in', ready: 'Ready', called: 'Called', in_chair: 'In chair', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show',
@@ -58,7 +62,7 @@ export const STATUS_LABEL = {
   ai: 'AI handling', needs_staff: 'Needs staff', staff: 'With staff', closed: 'Closed',
   sent: 'Sent', partial: 'In progress', complete: 'Complete', created: 'Not sent',
   recommended: 'Recommended', accepted: 'Accepted', declined: 'Declined',
-  unpaid: 'Unpaid', paid: 'Paid', insurance: 'Cashless',
-  whatsapp: 'WhatsApp', sms: 'SMS', web: 'Web', call: 'Call',
+  unpaid: 'Unpaid', paid: 'Paid', insurance: IS_US ? 'Insurance' : 'Cashless',
+  whatsapp: 'WhatsApp', sms: IS_US ? 'Text' : 'SMS', web: 'Web', call: 'Call',
 };
 export const label = (s) => STATUS_LABEL[s] || (s ? s.replace(/_/g, ' ') : '');

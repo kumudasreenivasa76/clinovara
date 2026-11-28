@@ -32,6 +32,7 @@ import PatientPortal from './pages/PatientPortal.jsx';
 import Forms from './pages/Forms.jsx';
 import Auth from './pages/Auth.jsx';
 import Landing from './pages/Landing.jsx';
+import { u } from './lib/region.js';
 
 function useHash() {
   const [hash, setHash] = useState(window.location.hash || '#/');
@@ -188,7 +189,7 @@ function Shell({ hash, session }) {
               <label className="tb-select" title="Branch shown on Arrivals, Schedule, Patients and Insights">
                 <IconBuildingHospital size={16} />
                 <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch">
-                  <option value="">All branches</option>
+                  <option value="">{u('All offices', 'All branches')}</option>
                   {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
               </label>

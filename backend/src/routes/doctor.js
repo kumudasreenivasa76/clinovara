@@ -9,6 +9,7 @@ import { emit } from '../domain/webhooks.js';
 import { addCallback } from '../domain/hours.js';
 import { procedures as procedureCatalogue, priceItem } from '../domain/catalogue.js';
 import { visitBundle, sendToEhr } from '../domain/ehr.js';
+import { REGION_LOCALE, REGION_CURRENCY } from '../region.js';
 
 const r = Router();
 
@@ -264,8 +265,8 @@ export const DOC_KINDS = [
   { id: 'consent', name: 'Procedure consent' }, { id: 'estimate', name: 'Treatment estimate' }, { id: 'instructions', name: 'Patient instructions' },
 ];
 function docTemplate(db, prov, patient, kind) {
-  const clinic = db.settings.practice; const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
-  const name = fullName(patient); const sym = db.settings.locale?.currencySymbol || '₹';
+  const clinic = db.settings.practice; const date = new Date().toLocaleDateString(REGION_LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+  const name = fullName(patient); const sym = db.settings.locale?.currencySymbol || REGION_CURRENCY;
   const head = `${clinic.name}\n${clinic.address || ''}\n${clinic.phone || ''}\n\n${prov.name}${prov.qualifications ? `, ${prov.qualifications}` : ''}${prov.councilRegNo ? `\nReg. No. ${prov.councilRegNo}` : ''}\nDate: ${date}\nPatient: ${name}${patient.dob ? ` (DOB ${patient.dob})` : ''}\n\n`;
   const plan = db.treatmentPlans.find((t) => t.patientId === patient.id && t.items.some((i) => ['recommended', 'accepted'].includes(i.status)));
   const items = plan ? plan.items.filter((i) => ['recommended', 'accepted'].includes(i.status)) : [];
@@ -274,7 +275,7 @@ function docTemplate(db, prov, patient, kind) {
     certificate: `This is to certify that ${name} attended ${clinic.name} on ${date} and received dental treatment/consultation. The patient is advised rest from ___ to ___ (___ days).\n\nDiagnosis / treatment: `,
     referral: `To: Dr. ____________\n\nDear Colleague,\nI am referring ${name} for ____________.\n\nFindings: \nTreatment done so far: \nReason for referral: \n\nThank you,`,
     consent: `I, ${name}, have been explained the procedure ____________, its benefits, risks, alternatives and the expected cost by ${prov.name}. I have had the chance to ask questions and I consent to the treatment.\n\nPatient / guardian signature: ____________   Date: ______\nDentist signature: ____________`,
-    estimate: items.length ? `Treatment estimate\n\n${items.map((i, n) => `${n + 1}. ${i.procedure || i.name}${i.tooth ? ` (tooth ${i.tooth})` : ''} — ${sym}${Number(i.fee || 0).toLocaleString('en-IN')}`).join('\n')}\n\nTotal: ${sym}${items.reduce((s, i) => s + (Number(i.fee) || 0), 0).toLocaleString('en-IN')}\n\n${db.settings.fees?.quoteNote || 'Final fee is confirmed by the dentist.'}` : `Treatment estimate\n\n1. \n\nTotal: ${sym}`,
+    estimate: items.length ? `Treatment estimate\n\n${items.map((i, n) => `${n + 1}. ${i.procedure || i.name}${i.tooth ? ` (tooth ${i.tooth})` : ''} — ${sym}${Number(i.fee || 0).toLocaleString(REGION_LOCALE)}`).join('\n')}\n\nTotal: ${sym}${items.reduce((s, i) => s + (Number(i.fee) || 0), 0).toLocaleString(REGION_LOCALE)}\n\n${db.settings.fees?.quoteNote || 'Final fee is confirmed by the dentist.'}` : `Treatment estimate\n\n1. \n\nTotal: ${sym}`,
     instructions: "Instructions after today's visit:\n\n- \n- \n\nCall us if you have severe pain, swelling or bleeding.",
   };
   return head + body[kind];

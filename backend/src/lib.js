@@ -1,3 +1,4 @@
+import { REGION_LOCALE, REGION_CURRENCY, REGION_DIAL, REGION_TZ } from './region.js';
 export const COLLECTIONS = [
   'settings', 'patients', 'appointments', 'waitlist', 'conversations', 'formPackets',
   'visits', 'treatmentPlans', 'communications', 'kioskSessions', 'activity', 'blocks', 'webhookLog', 'callbacks',
@@ -31,7 +32,7 @@ export function localDateTime(dateKeyStr, hhmm) {
 export function fullName(p) { return p ? `${p.firstName} ${p.lastName}`.trim() : 'Unknown'; }
 
 /** Normalises a phone number to national digits. Indian numbers: strips a leading +91 / 91 / 0. */
-export function digits(s, countryCode = '91') {
+export function digits(s, countryCode = REGION_DIAL) {
   let d = String(s || '').replace(/\D/g, '');
   if (d.length === 10 + countryCode.length && d.startsWith(countryCode)) d = d.slice(countryCode.length);
   if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
@@ -51,8 +52,8 @@ export const notFound = (what) => { throw new HttpError(404, `${what} not found`
 export const find = (list, key, what) => list.find((x) => x.id === key) || notFound(what);
 
 export function money(db, n) {
-  const sym = db.settings.locale?.currencySymbol || '₹';
-  return `${sym}${Number(n || 0).toLocaleString(db.settings.locale?.numberLocale || 'en-IN')}`;
+  const sym = db.settings.locale?.currencySymbol || REGION_CURRENCY;
+  return `${sym}${Number(n || 0).toLocaleString(db.settings.locale?.numberLocale || REGION_LOCALE)}`;
 }
 
 /** Quotes a CSV cell, wrapping and doubling quotes only when the value needs it. */
@@ -78,7 +79,7 @@ export function parseCsv(text) {
  * clinic's zone (settings.locale.timezone, default CLINOVARA_TZ or Asia/Kolkata). Scheduling handlers are synchronous,
  * so the zone cannot change underneath a request.
  */
-export const DEFAULT_TZ = process.env.CLINOVARA_TZ || 'Asia/Kolkata';
+export const DEFAULT_TZ = process.env.CLINOVARA_TZ || REGION_TZ;
 export function useTimezone(tz) {
   let zone = tz || DEFAULT_TZ;
   try { new Intl.DateTimeFormat('en', { timeZone: zone }); } catch { zone = DEFAULT_TZ; }

@@ -12,6 +12,7 @@ import { aiMode } from '../domain/frontDesk.js';
 import { claudeAsk, resolveAction, proposeAction } from '../domain/assistantAI.js';
 import { growth } from '../domain/growth.js';
 import { GOALS, segmentPatients } from '../domain/marketing.js';
+import { REGION_LOCALE, REGION_CURRENCY } from '../region.js';
 
 const r = Router();
 
@@ -29,9 +30,9 @@ const HOW_TO = [
   { re: /(whatsapp|sms|email).*(connect|set|enable|work)|provider/, text: 'Connections are listed under Settings, Integrations, with what each one needs to switch on.', to: '#/settings?tab=integrations', label: 'Open Integrations' },
 ];
 
-const money = (db, n) => `${db.settings.locale?.currencySymbol || '₹'}${Number(n || 0).toLocaleString(db.settings.locale?.numberLocale || 'en-IN')}`;
-const clock = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-const dayWord = (iso) => (dayKey(iso) === dayKey(nowIso()) ? 'today' : new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }));
+const money = (db, n) => `${db.settings.locale?.currencySymbol || REGION_CURRENCY}${Number(n || 0).toLocaleString(db.settings.locale?.numberLocale || REGION_LOCALE)}`;
+const clock = (iso) => new Date(iso).toLocaleTimeString(REGION_LOCALE, { hour: 'numeric', minute: '2-digit' });
+const dayWord = (iso) => (dayKey(iso) === dayKey(nowIso()) ? 'today' : new Date(iso).toLocaleDateString(REGION_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }));
 const patientOf = (db, a) => db.patients.find((p) => p.id === a.patientId);
 const vtName = (db, a) => db.settings.visitTypes.find((v) => v.id === a.visitTypeId)?.name || 'Visit';
 const provName = (db, a) => db.settings.providers.find((p) => p.id === a.providerId)?.name || '';

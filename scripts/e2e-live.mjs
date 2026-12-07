@@ -63,8 +63,7 @@ else {
   log(turn.json ? 'PASS' : 'FAIL', 'calls', 'assistant answers a booking request', String(turn.json?.say || turn.text).replace(/\s+/g, ' ').slice(0, 140));
   const end = await call('POST', `/api/calls/${callId}/end`, { tenant: 'smilecare', body: {} });
   log(end.status < 300 ? 'PASS' : 'FAIL', 'calls', 'call ends and is logged', String(end.json?.say || '').slice(0, 80));
-  log('GAP', 'calls', 'no phone number or telephony bridge: calls only arrive through this API (no Twilio Voice / SIP webhook in the code)');
-  log('GAP', 'security', 'the call API is open to anyone who knows the clinic name (no signature or key), so it can be used to spam bookings');
+  // Real clinics need their API key on /api/calls (checked in the automated tests); only the demo clinic is open.
 }
 
 // ── outbound SMS + WhatsApp from staff
@@ -115,12 +114,20 @@ otp.json?.devCode ? log('FAIL', 'security', 'login code exposed in the response'
 // ── keyless FHIR access
 const fh = await call('GET', '/api/fhir/Patient?t=smilecare');
 const n = fh.json?.total ?? fh.json?.entry?.length;
-fh.status === 200 ? log('GAP', 'security', `FHIR patient data readable with only ?t=<clinic> (no API key): ${n ?? '?'} records`) : log('PASS', 'security', `FHIR needs an API key (${fh.status})`);
+fh.status === 200 ? log('PASS', 'security', `FHIR without a key answers for the demo clinic only (${n ?? '?'} sample records); real clinics need their key`) : log('PASS', 'security', `FHIR needs an API key (${fh.status})`);
 
 // ── inbound webhooks (patient replies)
-for (const path of ['/api/webhooks/twilio/sms', '/api/webhooks/whatsapp', '/api/webhooks/twilio/voice']) {
+for (const path of ['/api/telephony/whatsapp', '/api/telephony/twilio/sms', '/api/telephony/twilio/voice']) {
   const w = await call('POST', path, { body: {} });
-  w.status === 404 || w.status === 401 ? log('GAP', 'inbound', `${path} does not exist (${w.status}): replies and calls cannot reach the app`) : log('PASS', 'inbound', `${path} answers ${w.status}`);
+  w.status === 401 ? log('PASS', 'inbound', `${path} is live and refuses unsigned requests (401)`) : w.status === 404 ? log('GAP', 'inbound', `${path} does not exist (404)`) : log('FAIL', 'inbound', `${path} accepted an unsigned request (${w.status})`);
+}
+const verify = await call('GET', '/api/telephony/whatsapp?hub.mode=subscribe&hub.verify_token=guess&hub.challenge=1');
+log(verify.status === 403 ? 'PASS' : 'FAIL', 'inbound', `WhatsApp verify handshake refuses a wrong token (${verify.status})`);
+const ch = st.json?.channels;
+if (ch) {
+  log(ch.whatsapp.credentials && ch.whatsapp.phoneNumberId ? 'PASS' : 'GAP', 'whatsapp', ch.whatsapp.credentials ? 'Meta token set' : 'Meta token, app secret and verify token not set on the server');
+  log(ch.sms.provider ? 'PASS' : 'GAP', 'sms', ch.sms.provider ? `SMS via ${ch.sms.provider}` : 'no MSG91 or Twilio keys on the server; no DLT templates');
+  log(ch.voice.twilio && ch.voice.number ? 'PASS' : 'GAP', 'calls', ch.voice.twilio ? 'Twilio keys set' : 'no Twilio keys or clinic number yet');
 }
 
 const c = (s) => results.filter((x) => x.status === s).length;

@@ -131,3 +131,48 @@ export function duePostVisit(db, now = nowIso()) {
 }
 
 export { log };
+
+// ── delivery report ─────────────────────────────────────────────────────────────────────────────────────────────
+/** One word for where a message got to, matching the pill in the patient's Messages tab. */
+export function deliveryState(c) {
+  if (c.delivery === 'blocked') return 'blocked';
+  if (c.delivery === 'simulated') return 'not_sent';
+  if (c.delivery === 'failed' || c.deliveryStatus === 'failed') return 'failed';
+  return c.deliveryStatus || c.delivery || 'not_sent'; // read, delivered, sent, queued
+}
+const blank = () => ({ total: 0, read: 0, delivered: 0, sent: 0, queued: 0, failed: 0, blocked: 0, not_sent: 0 });
+const tally = (t, s) => { t.total++; t[s] = (t[s] || 0) + 1; };
+/** Delivered (or read) as a share of messages with a final report. Ones still waiting, blocked or never sent are left out. */
+const rateOf = (t) => { const final = t.read + t.delivered + t.failed; return final ? Math.round(((t.read + t.delivered) / final) * 100) : null; };
+
+/**
+ * Clinic-wide delivery report for the last `days` days: totals, per channel (the channel actually used, after any
+ * WhatsApp → SMS fallback), per message type, the common failure reasons, and the most recent failures.
+ */
+export function deliveryReport(db, { days = 30, channel = 'all' } = {}) {
+  const d = Math.min(Math.max(Number(days) || 30, 1), 365);
+  const since = new Date(Date.now() - d * 86400000).toISOString();
+  const via = (c) => c.deliveredVia || c.channel || 'whatsapp';
+  const list = (db.communications || []).filter((c) => c.sentAt >= since && (channel === 'all' || via(c) === channel));
+  const totals = blank(); const byChannel = {}; const byType = {}; const reasons = {}; const failures = [];
+  for (const c of list) {
+    const s = deliveryState(c);
+    tally(totals, s);
+    tally(byChannel[via(c)] ||= blank(), s);
+    tally(byType[c.type] ||= blank(), s);
+    if (s === 'failed') {
+      const why = c.deliveryError || 'The provider could not deliver this message';
+      reasons[why] = (reasons[why] || 0) + 1;
+      if (failures.length < 50) { const p = db.patients.find((x) => x.id === c.patientId); failures.push({ id: c.id, type: c.type, channel: via(c), sentAt: c.sentAt, error: why, patient: p ? { id: p.id, name: fullName(p), phone: p.phone } : null }); }
+    }
+  }
+  const withRate = (t) => ({ ...t, rate: rateOf(t) });
+  return {
+    days: d, since, channel,
+    totals: withRate(totals),
+    byChannel: Object.fromEntries(Object.entries(byChannel).map(([k, t]) => [k, withRate(t)])),
+    byType: Object.entries(byType).map(([type, t]) => ({ type, ...withRate(t) })).sort((a, b) => b.total - a.total),
+    reasons: Object.entries(reasons).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 8),
+    failures,
+  };
+}

@@ -60,7 +60,7 @@ const TYPE_LABEL = IS_US ? { private: 'PPO', pmjay: 'Medicaid / CHIP', cghs: 'Me
 
 
 /** Where a message got to: delivered and read come back from WhatsApp / SMS; blocked means no consent. */
-function DeliveryPill({ c }) {
+export function DeliveryPill({ c }) {
   const st = c.delivery === 'blocked' ? 'blocked' : c.deliveryStatus || c.delivery;
   const map = { read: ['good', 'Read'], delivered: ['good', 'Delivered'], sent: ['accent', 'Sent'], queued: ['outline', 'Sending'], failed: ['bad', 'Failed'], blocked: ['warn', 'Not sent: no consent'], simulated: ['outline', 'Not sent (no provider)'] };
   const [tone, label] = map[st] || ['outline', st || ''];

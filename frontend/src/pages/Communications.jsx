@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { IconSend, IconBell, IconRepeat, IconHeartHandshake, IconPlayerPlay, IconTemplate, IconPencil } from '@tabler/icons-react';
-import { get, post, put } from '../lib/api.js';
+import { IconSend, IconBell, IconRepeat, IconHeartHandshake, IconPlayerPlay, IconTemplate, IconPencil, IconChartBar, IconDownload } from '@tabler/icons-react';
+import { get, post, put, downloadFile } from '../lib/api.js';
 import { fmtWhen, fullName, ago, fmtPhone, LANG_NAME } from '../lib/format.js';
-import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Modal, Field, Seg } from '../components/ui.jsx';
+import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Modal, Field, Seg, Stat } from '../components/ui.jsx';
 import { PatientPicker } from './Schedule.jsx';
+import { DeliveryPill } from './Patients.jsx';
 
 const TYPE_TONE = { reminder: 'info', prep: 'accent', forms: 'accent', recall: 'warn', post_visit: 'good', waitlist: 'violet', treatment: 'warn', token: '', custom: '' };
 const TYPE_LABEL = { reminder: 'Reminder', prep: 'Preparation', forms: 'Forms', recall: 'Recall', post_visit: 'Post-visit', waitlist: 'Waitlist offer', treatment: 'Treatment follow-up', token: 'Token', custom: 'Message' };
@@ -21,7 +22,8 @@ export default function Communications() {
   const runKind = (kind, msg) => run(async () => { const r = await post('/api/communications/run', { kind }); refresh(); return r; }, msg);
   const d = due.data;
   const langs = settings.data?.locale?.languages || [{ code: 'en', name: 'English' }];
-  const provider = settings.data?.integrations?.messaging?.provider;
+  const status = usePoll(() => get('/api/integrations/status'), []);
+  const live = status.data ? [status.data.server?.whatsapp && 'WhatsApp', status.data.server?.sms && 'SMS'].filter(Boolean) : null;
 
   return (
     <>
@@ -29,7 +31,7 @@ export default function Communications() {
         <div><h1>Patient communication</h1><p>Practice-approved reminders, preparation instructions, recalls, tokens and post-visit check-ins, sent on WhatsApp in the patient's language. Replies land in the inbox and your team can take over any time.</p></div>
         <div className="row"><button className="btn" onClick={() => setCompose(true)}><IconPencil size={16} />Send a message</button><button className="btn primary" disabled={busy || !d} onClick={() => runKind('all', 'Outreach sent')}><IconPlayerPlay size={16} />Run all due outreach</button></div>
       </div>
-      <div className="callout info mb-16 small">{provider && provider !== 'none' ? `Messaging provider configured: ${provider}. ` : 'No WhatsApp or SMS provider is connected yet (Settings → Integrations). '}Messages are recorded in the outbox and mirrored into each patient's inbox thread; nothing leaves the system until a provider is wired in.</div>
+      {live && <div className="callout info mb-16 small">{live.length ? `Sending through ${live.join(' and ')}. Every message is recorded in the outbox and in the patient's inbox thread, and its delivery status updates as the provider reports back.` : 'No WhatsApp or SMS provider is connected yet (Settings → Integrations). Messages are recorded in the outbox and in each patient\'s inbox thread, but nothing leaves the system until one is connected.'}</div>}
       <div className="grid three mb-16">
         <Card title={<span className="row gap-6"><IconBell size={16} />Reminders due</span>} actions={d?.reminders?.length > 0 && <button className="btn sm" onClick={() => runKind('reminders', 'Reminders sent')}>Send {d.reminders.length}</button>}>
           <div className="list">{(d?.reminders || []).map((r) => <div className="list-item" key={r.appointment.id + r.hoursBefore}><div className="grow"><div className="small strong">{fullName(r.appointment.patient)}</div><div className="tiny muted">{r.hoursBefore}h before · {fmtWhen(r.appointment.start)} · {r.appointment.visitType?.name} · {r.appointment.location?.name}</div></div></div>)}{d && d.reminders.length === 0 && <div className="empty small">Nothing due.</div>}</div>
@@ -41,6 +43,7 @@ export default function Communications() {
           <div className="list">{(d?.postVisit || []).map((r) => <div className="list-item" key={r.appointment.id}><div className="grow"><div className="small strong">{fullName(r.appointment.patient)}</div><div className="tiny muted">{r.appointment.visitType?.name} · completed {ago(r.appointment.completedAt)}</div></div></div>)}{d && d.postVisit.length === 0 && <div className="empty small">Nothing due.</div>}</div>
         </Card>
       </div>
+      <DeliveryReport />
       <div className="grid side">
         <Card title="Outbox">
           <div className="list" style={{ maxHeight: 560, overflow: 'auto' }}>
@@ -48,8 +51,9 @@ export default function Communications() {
               <div className="list-item start" key={c.id}>
                 <Avatar patient={c.patient} />
                 <div className="grow">
-                  <div className="row between"><div className="row gap-6 wrap"><span className="small strong">{fullName(c.patient)}</span><Pill tone={TYPE_TONE[c.type]}>{TYPE_LABEL[c.type] || c.type}</Pill><span className="tiny faint">{c.channel} · {c.by || 'Clinovara'}{c.lang && c.lang !== 'en' ? ` · ${LANG_NAME[c.lang] || c.lang}` : ''}{c.delivery === 'simulated' ? ' · not sent (no provider)' : ''}</span></div><span className="tiny faint">{ago(c.sentAt)}</span></div>
+                  <div className="row between"><div className="row gap-6 wrap"><span className="small strong">{fullName(c.patient)}</span><Pill tone={TYPE_TONE[c.type]}>{TYPE_LABEL[c.type] || c.type}</Pill><span className="tiny faint">{c.channel} · {c.by || 'Clinovara'}{c.lang && c.lang !== 'en' ? ` · ${LANG_NAME[c.lang] || c.lang}` : ''}</span><DeliveryPill c={c} /></div><span className="tiny faint">{ago(c.sentAt)}</span></div>
                   <div className="small muted" style={{ marginTop: 4 }}>{c.body}</div>
+                  {(c.deliveryError || c.blockedReason) && <div className="tiny" style={{ color: 'var(--bad)', marginTop: 2 }}>{c.blockedReason ? `Not sent: ${c.blockedReason}` : c.deliveryError}</div>}
                 </div>
               </div>
             ))}
@@ -96,5 +100,59 @@ function Compose({ templates, langs, onClose, onDone }) {
       {!templateId && <Field label="Message"><textarea className="input" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Hi {{firstName}}, …" /></Field>}
       {patient && preview && <div className="callout small"><div className="tiny muted mb-8">Preview to {fmtPhone(patient.phone)}</div>{preview}</div>}
     </Modal>
+  );
+}
+
+const CHANNEL_NAME = { whatsapp: 'WhatsApp', sms: 'SMS' };
+const typeName = (t) => TYPE_LABEL[t] || (t.charAt(0).toUpperCase() + t.slice(1)).replace(/_/g, ' ');
+const pct = (v) => (v == null ? '—' : `${v}%`);
+
+/** Clinic-wide view of where messages got to: delivered, waiting, failed (and why), or never sent. */
+function DeliveryReport() {
+  const [days, setDays] = useState('30');
+  const [channel, setChannel] = useState('all');
+  const [run, busy] = useAction();
+  const rep = usePoll(() => get(`/api/communications/report?days=${days}&channel=${channel}`), [days, channel], 15000);
+  const r = rep.data; const t = r?.totals;
+  const waiting = t ? t.sent + t.queued : 0;
+  const reached = t ? t.read + t.delivered : 0;
+  const finalCount = t ? reached + t.failed : 0;
+  const notSent = t ? t.blocked + t.not_sent : 0;
+  return (
+    <div className="mb-16">
+      <div className="row between wrap gap-8 mb-8">
+        <div className="row gap-6"><IconChartBar size={16} /><b>Delivery report</b><span className="tiny muted">WhatsApp and SMS, as the providers report back</span></div>
+        <div className="row gap-8 wrap">
+          <Seg value={channel} onChange={setChannel} options={[{ value: 'all', label: 'All' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'sms', label: 'SMS' }]} />
+          <Seg value={days} onChange={setDays} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} />
+          <button className="btn sm" disabled={busy} onClick={() => run(() => downloadFile(`/api/communications/report.csv?days=${days}&channel=${channel}`))}><IconDownload size={14} />CSV</button>
+        </div>
+      </div>
+      <div className="grid four mb-16">
+        <Stat value={pct(t?.rate)} label="Delivered" hint={t ? (finalCount ? `${reached} of ${finalCount} with a final report reached the phone` : 'No final reports yet') : ''} tone={t?.rate == null ? '' : t.rate >= 90 ? 'good' : t.rate >= 70 ? 'warn' : 'bad'} />
+        <Stat value={t ? waiting : null} label="Waiting for a report" hint="Accepted by the provider, no final status yet" />
+        <Stat value={t ? t.failed : null} label="Failed" hint={r?.reasons?.[0] ? `Most often: ${r.reasons[0].reason}` : 'None in this period'} tone={t?.failed ? 'bad' : 'good'} />
+        <Stat value={t ? notSent : null} label="Not sent" hint={t ? `${t.blocked} no consent · ${t.not_sent} no provider connected` : ''} tone={notSent ? 'warn' : ''} />
+      </div>
+      <div className="grid two">
+        <Card title="By message type">
+          {r?.byType?.length ? (
+            <table className="table"><thead><tr><th>Message</th><th>Sent</th><th>Delivered</th><th>Failed</th><th>Not sent</th></tr></thead>
+              <tbody>{r.byType.map((x) => <tr key={x.type}><td><Pill tone={TYPE_TONE[x.type]}>{typeName(x.type)}</Pill></td><td>{x.total - x.blocked - x.not_sent}</td><td>{pct(x.rate)}</td><td style={{ color: x.failed ? 'var(--bad)' : undefined }}>{x.failed}</td><td>{x.blocked + x.not_sent}</td></tr>)}</tbody>
+            </table>
+          ) : <Body><Empty>No messages in this period.</Empty></Body>}
+          {r && Object.keys(r.byChannel).length > 1 && <Body><div className="row gap-16 small muted">{Object.entries(r.byChannel).map(([k, v]) => <span key={k}><b>{CHANNEL_NAME[k] || k}</b>: {pct(v.rate)} delivered, {v.failed} failed</span>)}</div></Body>}
+        </Card>
+        <Card title="Failed messages">
+          <Body className="col gap-12">
+            {r?.reasons?.length > 0 && <div className="col gap-4">{r.reasons.map((x) => <div className="row between small" key={x.reason}><span>{x.reason}</span><b>{x.count}</b></div>)}</div>}
+            <div className="list" style={{ maxHeight: 280, overflow: 'auto' }}>
+              {(r?.failures || []).map((f) => <div className="list-item" key={f.id}><div className="grow"><div className="row gap-6 wrap"><span className="small strong">{f.patient?.name || 'Unknown patient'}</span><span className="tiny faint">{f.patient?.phone ? fmtPhone(f.patient.phone) : ''} · {typeName(f.type)} · {CHANNEL_NAME[f.channel] || f.channel} · {ago(f.sentAt)}</span></div><div className="tiny" style={{ color: 'var(--bad)' }}>{f.error}</div></div></div>)}
+              {r && r.failures.length === 0 && <Empty>No failed messages in this period.</Empty>}
+            </div>
+          </Body>
+        </Card>
+      </div>
+    </div>
   );
 }

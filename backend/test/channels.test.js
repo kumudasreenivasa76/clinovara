@@ -173,6 +173,34 @@ describe('SMS in India (MSG91 with DLT templates)', () => {
     delete process.env.MSG91_WEBHOOK_TOKEN; process.env.NODE_ENV = 'production';
     expect((await http('POST', '/api/telephony/msg91/dlr', { body: flat })).status).toBe(401);
   });
+
+  it('reports delivery clinic-wide: rate, failures with reasons, per type and channel, and a CSV', async () => {
+    process.env.MSG91_AUTH_KEY = 'msg91-key'; process.env.MSG91_WEBHOOK_TOKEN = 'tok';
+    const d = db(); const p = d.patients.find((x) => x.phone === '9845011004');
+    d.settings.integrations.messaging.sms = { provider: 'msg91', senderId: 'SMLCRE', templates: { recall: { id: '1207160000000000001', params: ['firstName'] } } };
+    const [a, b, c] = [1, 2, 3].map((i) => sendCommunication(d, { patientId: p.id, type: 'recall', body: `Check-up ${i}`, channel: 'sms' }));
+    await new Promise((r) => setTimeout(r, 30));
+    const dlr = (body) => http('POST', '/api/telephony/msg91/dlr?token=tok', { body });
+    await dlr({ requestId: a.providerMessageId, status: '1' });
+    await dlr({ requestId: b.providerMessageId, status: '17' });
+    const rep = (await http('GET', '/api/communications/report?days=7&channel=sms', { headers: staff(frontDesk) })).body;
+    expect(rep.totals).toMatchObject({ total: 3, delivered: 1, failed: 1, sent: 1, rate: 50 }); // the one still waiting is not counted either way
+    expect(rep.byChannel.sms.total).toBe(3);
+    expect(rep.byType.find((x) => x.type === 'recall')).toMatchObject({ total: 3, failed: 1 });
+    expect(rep.reasons[0]).toEqual({ reason: 'The number is blocked', count: 1 });
+    expect(rep.failures[0]).toMatchObject({ id: b.id, channel: 'sms', patient: { id: p.id, phone: p.phone } });
+    expect(c.deliveryStatus || c.delivery).toBe('sent');
+    // the WhatsApp view of the same period leaves these SMS out
+    const wa = (await http('GET', '/api/communications/report?days=7&channel=whatsapp', { headers: staff(owner) })).body;
+    expect(wa.byChannel.sms).toBeUndefined(); expect(wa.failures.some((f) => f.id === b.id)).toBe(false);
+    const csv = await http('GET', '/api/communications/report.csv?days=7&channel=sms', { headers: staff(owner) });
+    expect(csv.status).toBe(200);
+    const lines = csv.text.replace(/^\ufeff/, '').trim().split('\n');
+    expect(lines[0]).toBe('sentAt,patient,phone,type,channel,status,provider,reason');
+    expect(lines.length).toBe(4); expect(csv.text).toMatch(/,failed,msg91,The number is blocked/);
+    expect(csv.text).not.toMatch(/Check-up/); // no message text in the export
+    expect((await http('GET', '/api/communications/report')).status).toBe(401);
+  });
 });
 
 describe('Phone calls (Twilio Voice)', () => {

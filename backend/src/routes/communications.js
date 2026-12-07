@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { id, bad, find, log, fullName } from '../lib.js';
-import { renderTemplate, sendCommunication, dueRecalls, duePostVisit, templateBody } from '../domain/messaging.js';
+import { id, bad, find, log, fullName, csvCell, nowIso } from '../lib.js';
+import { renderTemplate, sendCommunication, dueRecalls, duePostVisit, templateBody, deliveryReport, deliveryState } from '../domain/messaging.js';
 import { dueReminders, sendReminder, location } from '../domain/scheduling.js';
 
 const r = Router();
@@ -11,6 +11,31 @@ r.get('/', (req, res) => {
   if (req.query.patientId) list = list.filter((c) => c.patientId === req.query.patientId);
   if (req.query.type) list = list.filter((c) => c.type === req.query.type);
   res.json(list.slice(0, Number(req.query.limit || 200)).map((c) => ({ ...c, patient: db.patients.find((p) => p.id === c.patientId) || null })));
+});
+
+/** Clinic-wide delivery report: ?days=7|30|90 and ?channel=all|whatsapp|sms. */
+r.get('/report', (req, res) => {
+  const channel = ['whatsapp', 'sms'].includes(req.query.channel) ? req.query.channel : 'all';
+  res.json(deliveryReport(req.db, { days: req.query.days, channel }));
+});
+
+/** The same period as a spreadsheet, one row per message (no message text, to keep patient details to a minimum). */
+r.get('/report.csv', (req, res) => {
+  const db = req.db;
+  const channel = ['whatsapp', 'sms'].includes(req.query.channel) ? req.query.channel : 'all';
+  const { since, days } = deliveryReport(db, { days: req.query.days, channel });
+  const cols = ['sentAt', 'patient', 'phone', 'type', 'channel', 'status', 'provider', 'reason'];
+  const rows = [cols.join(',')];
+  for (const c of db.communications) {
+    const via = c.deliveredVia || c.channel || 'whatsapp';
+    if (c.sentAt < since || (channel !== 'all' && via !== channel)) continue;
+    const p = db.patients.find((x) => x.id === c.patientId);
+    const s = deliveryState(c);
+    rows.push([c.sentAt, p ? fullName(p) : '', p?.phone || '', c.type, via, s, c.provider || '', s === 'failed' ? c.deliveryError || '' : s === 'blocked' ? c.blockedReason || '' : ''].map(csvCell).join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="delivery-report-${days}d-${nowIso().slice(0, 10)}.csv"`);
+  res.send('\ufeff' + rows.join('\n'));
 });
 
 r.get('/templates', (req, res) => res.json(req.db.settings.templates.map((t) => ({ ...t, body: typeof t.body === 'string' ? { en: t.body } : t.body }))));

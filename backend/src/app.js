@@ -12,6 +12,7 @@ import teamRoutes from './routes/team.js';
 import onboardingRoutes from './routes/onboarding.js';
 import settingsRoutes from './routes/settings.js';
 import patientRoutes from './routes/patients.js';
+import recordRoutes from './routes/record.js';
 import appointmentRoutes from './routes/appointments.js';
 import conversationRoutes from './routes/conversations.js';
 import formRoutes from './routes/forms.js';
@@ -173,6 +174,7 @@ export function createApp({ registry = createRegistry(), frontendBase = process.
   app.use('/api/onboarding', onboardingRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/patients', patientRoutes);
+  app.use('/api/patients', recordRoutes);
   app.use('/api', appointmentRoutes);
   app.use('/api/conversations', conversationRoutes);
   app.use('/api/forms', formRoutes);

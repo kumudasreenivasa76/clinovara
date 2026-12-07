@@ -86,7 +86,7 @@ r.post('/images/:patientId', (req, res) => {
   const db = req.db; const patient = find(db.patients, req.params.patientId, 'Patient'); const b = req.body || {};
   if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(b.dataUrl || ''))) bad('Upload a JPEG, PNG or WebP image');
   if (b.dataUrl.length > 1_800_000) bad('This image is too large. Use a smaller photo (under about 1.3 MB).');
-  const img = { id: id('img'), patientId: patient.id, providerId: req.membership?.providerId || b.providerId || null, kind: IMAGE_KINDS.includes(b.kind) ? b.kind : 'photo', title: String(b.title || '').slice(0, 80), tooth: String(b.tooth || '').slice(0, 8), dataUrl: b.dataUrl, createdAt: nowIso(), by: req.user };
+  const img = { id: id('img'), patientId: patient.id, providerId: req.membership?.providerId || b.providerId || null, kind: IMAGE_KINDS.includes(b.kind) ? b.kind : 'photo', title: String(b.title || '').slice(0, 80), tooth: String(b.tooth || '').slice(0, 8), stage: ['before', 'after'].includes(b.stage) ? b.stage : null, dataUrl: b.dataUrl, createdAt: nowIso(), by: req.user };
   db.images.push(img);
   log(db, 'patient', `${req.user} added a ${img.kind} for ${fullName(patient)}${img.tooth ? ` (tooth ${img.tooth})` : ''}`, { patientId: patient.id });
   req.store.save(); res.status(201).json(img);

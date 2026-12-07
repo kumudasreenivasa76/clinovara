@@ -3,6 +3,7 @@ import { IconSearch, IconPlus, IconUpload, IconDownload, IconId, IconUsers, Icon
 import { get, post, patch, downloadFile } from '../lib/api.js';
 import { fmtWhen, fmtDate, fullName, fmtPhone, fmtMoney, ago, LANG_NAME } from '../lib/format.js';
 import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Modal, Field, Stat, Seg } from '../components/ui.jsx';
+import PatientRecord from './PatientRecord.jsx';
 import { navigate } from '../App.jsx';
 import { IS_US, u, DIAL } from '../lib/region.js';
 
@@ -96,54 +97,21 @@ function PrivacyPanel({ p, onChanged, onErased }) {
 
 function PatientProfile({ id, settings, onClose, onChange }) {
   const [p, setP] = useState(null);
-  const [tab, setTab] = useState('overview');
   const [editing, setEditing] = useState(false);
+  const [ver, setVer] = useState(0);
   const load = () => get(`/api/patients/${id}`).then(setP).catch(() => {});
   useEffect(() => { load(); }, [id]); // eslint-disable-line
-  if (!p) return null;
-  const upcoming = p.appointments.filter((a) => ['scheduled', 'confirmed'].includes(a.status)).sort((a, b) => a.start.localeCompare(b.start));
   return (
-    <Modal title={fullName(p)} onClose={onClose} wide footer={<button className="btn" onClick={onClose}>Close</button>}>
-      <div className="row wrap gap-6">
-        <Pill tone="outline">{p.dob}{p.gender ? ` · ${p.gender}` : ''}</Pill><Pill tone="outline">{fmtPhone(p.phone)}</Pill><Pill tone="outline">{LANG_NAME[p.preferredLanguage] || 'English'}</Pill>
-        <Pill tone="outline">{settings.locations.find((l) => l.id === p.locationId)?.name || 'No branch'}</Pill>
-        {p.abhaNumber && <Pill tone="accent"><IconId size={12} />ABHA {p.abhaNumber}</Pill>}
-        {p.insurance?.type && p.insurance.type !== 'self' && <Pill tone={p.insurance.verified ? 'good' : 'warn'}>{TYPE_LABEL[p.insurance.type]}: {p.insurance.carrier}{p.insurance.verified ? ' · verified' : ''}</Pill>}
-        {p.family?.length > 0 && <Pill tone="violet"><IconUsers size={12} />Shares phone with {p.family.map((f) => f.name.split(' ')[0]).join(', ')}</Pill>}
-      </div>
-      <div className="row gap-6 wrap">
-        <button className="btn sm" onClick={() => { onClose(); navigate(`#/schedule?patient=${p.id}`); }}><IconCalendarPlus size={14} />Book</button>
-        <button className="btn sm" onClick={() => { onClose(); navigate('#/messages'); }}><IconMessage size={14} />Message</button>
-        <button className="btn sm" onClick={() => setEditing(true)}><IconPencil size={14} />Edit details</button>
-      </div>
-      <Seg value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Overview' }, { value: 'appointments', label: `Visits (${p.appointments.length})` }, { value: 'plans', label: `Treatment (${p.treatmentPlans.length})` }, { value: 'forms', label: `Forms (${p.packets.length})` }, { value: 'messages', label: `Messages (${p.communications.length})` }, { value: 'privacy', label: 'Consent & privacy' }]} />
-      {tab === 'overview' && (
-        <div className="grid two">
-          <Card soft><Body className="col gap-6 small">
-            <div className="row between"><span className="muted">Next appointment</span><b>{upcoming[0] ? fmtWhen(upcoming[0].start) : 'None'}</b></div>
-            <div className="row between"><span className="muted">Last visit</span><b>{p.lastVisit ? fmtDate(p.lastVisit) : '—'}</b></div>
-            <div className="row between"><span className="muted">Recall due</span><b>{p.nextRecallDue ? fmtDate(p.nextRecallDue) : '—'}</b></div>
-            <div className="row between"><span className="muted">Total paid</span><b>{fmtMoney(p.totalPaid)}</b></div>
-            <div className="row between"><span className="muted">Email</span><b>{p.email || '—'}</b></div>
-            <div className="row between"><span className="muted">City</span><b>{p.city || '—'}</b></div>
-          </Body></Card>
-          <Card soft><Body className="col gap-6 small">
-            <div className="muted">Insurance / scheme</div>
-            <div><b>{TYPE_LABEL[p.insurance?.type] || 'Self-pay'}</b>{p.insurance?.carrier ? ` · ${p.insurance.carrier}` : ''}</div>
-            {p.insurance?.memberId && <div className="mono">{p.insurance.memberId}{p.insurance.groupNumber ? ` · grp ${p.insurance.groupNumber}` : ''}{p.insurance.tpa ? ` · TPA ${p.insurance.tpa}` : ''}</div>}
-            <div className="muted">{p.insurance?.verified ? `Verified by ${p.insurance.verifiedBy || 'staff'}` : p.insurance?.cardScannedAt ? `Card scanned ${ago(p.insurance.cardScannedAt)}` : 'Not verified'}</div>
-            {p.abhaAddress && <div className="muted">ABHA address: <span className="mono">{p.abhaAddress}</span></div>}
-            {p.notes && <><div className="divider" /><div className="muted">Notes</div><div>{p.notes}</div></>}
-          </Body></Card>
-        </div>
-      )}
-      {tab === 'appointments' && <Card soft><table className="table"><thead><tr><th>When</th><th>Visit</th><th>Dentist</th><th>Branch</th><th>Status</th><th>Fee</th></tr></thead><tbody>{p.appointments.map((a) => <tr key={a.id}><td className="small">{fmtWhen(a.start)}</td><td className="small">{a.visitType?.name}</td><td className="small muted">{a.provider?.name}</td><td className="small muted">{a.location?.name}</td><td><Pill status={a.status} /></td><td className="small">{a.fee ? <>{fmtMoney(a.fee)} <Pill status={a.paymentStatus || 'unpaid'} /></> : '—'}</td></tr>)}</tbody></table></Card>}
-      {tab === 'plans' && <div className="col">{p.treatmentPlans.map((tp) => <Card soft key={tp.id}><Body className="col gap-4 small"><div className="row between"><b>Approved by {tp.approvedBy} · {fmtDate(tp.createdAt)}</b>{tp.nextVisitScheduled ? <Pill tone="good">Next visit booked</Pill> : <Pill tone="warn">Not booked</Pill>}</div>{tp.items.map((i) => <div key={i.id} className="row gap-6"><Pill status={i.status} />{i.procedure}{i.estCost ? <span className="muted">{fmtMoney(i.estCost)}</span> : null}</div>)}</Body></Card>)}{p.treatmentPlans.length === 0 && <Empty>No treatment plans.</Empty>}</div>}
-      {tab === 'forms' && <Card soft><div className="list">{p.packets.map((k) => <div className="list-item" key={k.id}><div className="grow small">Forms for {fmtWhen(p.appointments.find((a) => a.id === k.appointmentId)?.start)}</div><Pill status={k.status} /><a className="btn sm ghost" href={`#/previsit?packet=${k.id}`} onClick={onClose}>Open</a></div>)}{p.packets.length === 0 && <Empty>No forms yet.</Empty>}</div></Card>}
-      {tab === 'messages' && <Card soft><div className="list">{p.communications.map((c) => <div className="list-item start" key={c.id}><div className="grow"><div className="row gap-6"><Pill tone="outline">{c.type}</Pill><span className="tiny faint">{c.deliveredVia || c.channel} · {ago(c.sentAt)}{c.lang && c.lang !== 'en' ? ` · ${LANG_NAME[c.lang]}` : ''}</span><DeliveryPill c={c} /></div>{c.blockedReason && <div className="tiny muted">Not sent: {c.blockedReason}</div>}{c.deliveryError && <div className="tiny muted">{c.deliveryError}</div>}<div className="small muted mt-8" style={{ marginTop: 4 }}>{c.body}</div></div></div>)}{p.communications.length === 0 && <Empty>No messages yet.</Empty>}</div></Card>}
-      {tab === 'privacy' && <PrivacyPanel p={p} onChanged={() => { load(); onChange(); }} onErased={() => { onChange(); onClose(); }} />}
-      {editing && <PatientForm settings={settings} patient={p} onClose={() => setEditing(false)} onDone={() => { setEditing(false); load(); onChange(); }} />}
-    </Modal>
+    <>
+      <PatientRecord patientId={id} role="desk" reloadKey={ver} onClose={onClose} onChanged={onChange}
+        actions={<>
+          <button className="btn" title="Book" aria-label="Book" onClick={() => { onClose(); navigate(`#/schedule?patient=${id}`); }}><IconCalendarPlus size={18} /><span className="lbl">Book</span></button>
+          <button className="btn" title="Message" aria-label="Message" onClick={() => { onClose(); navigate('#/messages'); }}><IconMessage size={18} /><span className="lbl">Message</span></button>
+          <button className="btn" title="Edit details" aria-label="Edit details" disabled={!p} onClick={() => setEditing(true)}><IconPencil size={18} /><span className="lbl">Edit details</span></button>
+        </>}
+        extraTabs={[{ id: 'privacy', label: 'Consent & privacy', icon: IconShieldLock, render: ({ reload }) => (p ? <PrivacyPanel p={p} onChanged={() => { load(); reload(); }} onErased={() => { onChange(); onClose(); }} /> : null) }]} />
+      {editing && p && <PatientForm settings={settings} patient={p} onClose={() => setEditing(false)} onDone={() => { setEditing(false); load(); setVer((v) => v + 1); onChange(); }} />}
+    </>
   );
 }
 

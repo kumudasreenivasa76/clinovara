@@ -125,6 +125,8 @@ export function exportPatient(db, patient) {
     messages: db.conversations.filter((c) => c.patientId === pid).map((c) => ({ channel: c.channel, messages: c.messages })),
     communications: db.communications.filter((c) => c.patientId === pid),
     visits: (db.visits || []).filter((v) => v.patientId === pid),
+    clinicalNotes: (db.clinicalNotes || []).filter((n) => n.patientId === pid),
+    documents: (db.documents || []).filter((d) => d.patientId === pid),
     consentHistory: patient.consentLog || [],
   };
 }

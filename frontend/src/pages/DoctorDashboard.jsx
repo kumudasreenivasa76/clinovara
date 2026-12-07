@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { IconPlayerPlay, IconArmchair, IconCheck, IconMessageQuestion, IconAlertTriangle, IconClockPause, IconRepeat, IconDental, IconCalendarEvent, IconUsers, IconChartBar, IconHelpCircle, IconSearch, IconPlus, IconTrash, IconSend, IconArrowRight, IconArrowLeft, IconStethoscope, IconPhone, IconFileExport, IconFolderCheck } from '@tabler/icons-react';
+import { IconPlayerPlay, IconArmchair, IconCheck, IconMessageQuestion, IconAlertTriangle, IconClockPause, IconRepeat, IconDental, IconCalendarEvent, IconUsers, IconChartBar, IconHelpCircle, IconSearch, IconPlus, IconTrash, IconSend, IconArrowRight, IconArrowLeft, IconStethoscope, IconPhone, IconFileExport, IconFolderCheck, IconPill } from '@tabler/icons-react';
 import { get, post, patch, downloadFile } from '../lib/api.js';
 import { fmtTime, fmtDate, fmtWhen, fullName, fmtMoney, minutesSince, ago, fmtPhone } from '../lib/format.js';
 import { Appointments, Earnings, FormsAndDocs } from './DoctorExtras.jsx';
 import Schedule from './Schedule.jsx';
 import { ToothChart, LabCases, CommandBar } from './DoctorTools.jsx';
+import PatientRecord from './PatientRecord.jsx';
 import { RxBuilder, PatientImages, Followups } from './DoctorTools2.jsx';
 import { PageHeader, MetricTile, longDate } from '../components/dash.jsx';
 import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Stat, Seg, Modal, Field, useToast } from '../components/ui.jsx';
@@ -241,34 +242,36 @@ function HelpGuide() {
 
 function ChartDrawer({ patientId, providerId, onClose, onFinish, board }) {
   const [rx, setRx] = useState(false);
+  const row = board.find((r) => r.patient?.id === patientId);
+  const initialTab = new URLSearchParams(window.location.hash.split('?')[1] || '').get('chartTab') || undefined;
+  return (
+    <>
+      <PatientRecord patientId={patientId} role="doctor" providerId={providerId} onClose={onClose} initialTab={initialTab}
+        actions={<>
+          <button className="btn" title="Prescribe" aria-label="Prescribe" onClick={() => setRx(true)}><IconPill size={18} /><span className="lbl">Prescribe</span></button>
+          {row?.stage === 'brought_back' && <button className="btn primary" title="Finish visit" aria-label="Finish visit" onClick={() => onFinish(row)}><IconCheck size={18} /><span className="lbl">Finish visit</span></button>}
+        </>}
+        extraTabs={[
+          { id: 'teeth', label: 'Tooth chart', icon: IconDental, render: () => <ToothChart patientId={patientId} providerId={providerId} /> },
+          { id: 'ehr', label: 'EHR', icon: IconFileExport, render: () => <EhrPanel patientId={patientId} /> },
+        ]} />
+      {rx && <RxBuilder patientId={patientId} providerId={providerId} onClose={() => setRx(false)} />}
+    </>
+  );
+}
+
+function EhrPanel({ patientId }) {
   const [c, setC] = useState(null);
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('chartTab') || 'overview');
   const [run, busy] = useAction();
   const load = () => get(`/api/doctor/chart/${patientId}`).then(setC).catch(() => {});
   useEffect(() => { load(); }, [patientId]); // eslint-disable-line
-  if (!c) return null;
-  const p = c.patient; const row = board.find((r) => r.patient?.id === patientId);
-  const f = c.forms;
   const EHR_LABEL = { sent: 'Sent', queued: 'Queued (no EHR connected)', sending: 'Sending…', failed: 'Failed' };
+  if (!c) return <div className="skeleton" />;
   return (
-    <Modal title={`${fullName(p)} · chart`} onClose={onClose} wide footer={<><button className="btn" onClick={onClose}>Close</button><button className="btn" onClick={() => setRx(true)}>Prescribe</button>{row?.stage === 'brought_back' && <button className="btn primary" onClick={() => onFinish(row)}><IconCheck size={16} />Finish visit</button>}</>}>
-      <div className="row wrap gap-6"><Pill tone="outline">{p.dob ? `${ageOf(p.dob)} yrs` : 'age unknown'}{p.gender ? ` · ${p.gender}` : ''}</Pill><Pill tone="outline"><IconPhone size={11} />{fmtPhone(p.phone)}</Pill>{p.abhaNumber && <Pill tone="accent">ABHA</Pill>}{p.insurance?.carrier && <Pill tone="info">{p.insurance.carrier}</Pill>}{c.alerts.map((a, i) => <Pill key={i} tone={a.level === 'high' ? 'bad' : a.level === 'medium' ? 'warn' : 'outline'}>{a.level === 'high' && <IconAlertTriangle size={11} />}{a.text}</Pill>)}</div>
-      <Seg value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Health & concerns' }, { value: 'teeth', label: 'Tooth chart' }, { value: 'images', label: 'X-rays & photos' }, { value: 'visits', label: `Past visits (${c.visits.length})` }, { value: 'plans', label: `Treatment (${c.plans.length})` }, { value: 'messages', label: 'Messages' }, { value: 'ehr', label: `EHR (${c.ehrOutbox?.length || 0})` }]} />
-      {tab === 'teeth' && <ToothChart patientId={patientId} providerId={providerId} />}
-      {tab === 'images' && <PatientImages patientId={patientId} />}
-      {rx && <RxBuilder patientId={patientId} providerId={providerId} onClose={() => setRx(false)} />}
-      {tab === 'overview' && (f ? <div className="grid two">
-        <Card soft><Body className="col gap-6 small"><div className="eyebrow">What the patient wrote</div><div><b>Concern:</b> {f.dentalConcerns.concerns || '—'}</div><div><b>Last cleaning:</b> {f.dentalConcerns.lastCleaning || '—'}</div><div><b>Anxious:</b> {f.dentalConcerns.anxiety || '—'} · <b>Gums bleed:</b> {f.dentalConcerns.bleedingGums || '—'}</div><div className="tiny faint">Form updated {ago(f.updatedAt)}</div></Body></Card>
-        <Card soft><Body className="col gap-6 small"><div className="eyebrow">Medical</div><div><b>Conditions:</b> {(f.medicalHistory.conditions || []).join(', ') || 'None reported'}</div><div><b>Surgeries:</b> {f.medicalHistory.surgeries || '—'}</div><div><b>Medicines:</b> {f.medications.list || '—'}{f.medications.bloodThinners === 'yes' ? ' · on blood thinners' : ''}</div><div><b>Allergies:</b> {f.allergies.list || '—'}{f.allergies.latex === 'yes' ? ' · latex' : ''}</div><div><b>Tobacco:</b> {f.medicalHistory.smoker || '—'} · <b>Pregnant/nursing:</b> {f.medicalHistory.pregnant || '—'}</div>{f.medicalHistory.notes && <div><b>Notes:</b> {f.medicalHistory.notes}</div>}</Body></Card>
-      </div> : <div className="callout small">This patient has not filled the pre-visit form. Ask the front desk to help them at the kiosk.</div>)}
-      {tab === 'visits' && <div className="list card soft">{c.visits.map((v) => <div className="list-item start" key={v.id}><div className="mono small" style={{ width: 110 }}>{fmtDate(v.arrivedAt)}</div><div className="grow small"><b>{v.visitType}</b> · {v.provider}{v.doctorNotes ? <div className="muted" style={{ marginTop: 4 }}>{v.doctorNotes.procedureDone && <div><b>Done:</b> {v.doctorNotes.procedureDone}</div>}{v.doctorNotes.findings && <div><b>Findings:</b> {v.doctorNotes.findings}</div>}{v.doctorNotes.advice && <div><b>Advice:</b> {v.doctorNotes.advice}</div>}{v.doctorNotes.medicines && <div><b>Medicines:</b> {v.doctorNotes.medicines}</div>}{v.doctorNotes.closing && <div style={{ color: 'var(--good)' }}><b>Case closed:</b> {v.doctorNotes.closing.outcome}{v.doctorNotes.closing.notes ? ` — ${v.doctorNotes.closing.notes}` : ''}</div>}</div> : <div className="tiny faint">No notes recorded</div>}</div><Pill status={v.status} /></div>)}{c.visits.length === 0 && <Empty>No visits yet.</Empty>}</div>}
-      {tab === 'plans' && <div className="col">{c.plans.map((tp) => <Card soft key={tp.id}><Body className="col gap-4 small"><div className="row between"><b>By {tp.provider} · {fmtDate(tp.createdAt)}</b><div className="row gap-6">{tp.status === 'closed' ? <Pill tone="good">Closed{tp.closingOutcome ? ` · ${tp.closingOutcome}` : ''}</Pill> : tp.nextVisitScheduled ? <Pill tone="good">Next visit booked</Pill> : <Pill tone="warn">Not booked</Pill>}</div></div>{tp.items.map((i) => <div key={i.id} className="row gap-6"><Pill status={i.status} />{i.procedure}{i.tooth ? ` (#${i.tooth})` : ''}{i.estCost ? <span className="muted">{fmtMoney(i.estCost)}</span> : null}</div>)}{tp.nextSteps && <div className="muted">Next: {tp.nextSteps}</div>}{tp.patientQuestions.map((q) => <div key={q.id} className="tiny" style={{ color: q.answer ? 'var(--muted)' : 'var(--warn)' }}>Q: {q.question}{q.answer ? ` — A: ${q.answer}` : ' (unanswered)'}</div>)}</Body></Card>)}{c.plans.length === 0 && <Empty>No treatment plans.</Empty>}</div>}
-      {tab === 'messages' && <div className="list card soft">{c.communications.map((m) => <div className="list-item start" key={m.id}><div className="grow small"><div className="row gap-6"><Pill tone="outline">{m.type.replace('_', ' ')}</Pill><span className="tiny faint">{ago(m.sentAt)}</span></div><div className="muted" style={{ marginTop: 4 }}>{m.body}</div></div></div>)}{c.communications.length === 0 && <Empty>No messages yet.</Empty>}</div>}
-      {tab === 'ehr' && <div className="col">
-        <div className="row between"><div className="small muted">Records this doctor's visits and closed cases have sent to the clinic's EHR (FHIR). Queued ones deliver once an EHR is connected under Settings → Integrations.</div><button className="btn sm" disabled={busy} onClick={() => run(async () => { await post(`/api/doctor/patients/${patientId}/send-to-ehr`, {}); load(); }, 'Sent to EHR')}><IconFileExport size={14} />Send latest now</button></div>
-        <div className="list card soft mt-8">{(c.ehrOutbox || []).map((e) => <div className="list-item" key={e.id}><div className="grow small"><div>{e.reason || 'Export'} · {e.resources?.join(', ')}</div><div className="tiny faint">{ago(e.at)}{e.target ? '' : ' · no EHR connected yet'}</div></div><Pill tone={e.status === 'sent' ? 'good' : e.status === 'failed' ? 'bad' : 'outline'}>{EHR_LABEL[e.status] || e.status}</Pill></div>)}{(!c.ehrOutbox || c.ehrOutbox.length === 0) && <Empty>Nothing sent yet.</Empty>}</div>
-      </div>}
-    </Modal>
+    <div className="col">
+      <div className="row between wrap gap-8"><div className="small muted">Records this doctor's visits and closed cases have sent to the clinic's EHR (FHIR). Queued ones deliver once an EHR is connected under Settings → Integrations.</div><button className="pr-btn" disabled={busy} onClick={() => run(async () => { await post(`/api/doctor/patients/${patientId}/send-to-ehr`, {}); load(); }, 'Sent to EHR')}><IconFileExport size={18} />Send latest now</button></div>
+      <div className="list mt-8">{(c.ehrOutbox || []).map((e) => <div className="list-item" key={e.id}><div className="grow small"><div>{e.reason || 'Export'} · {e.resources?.join(', ')}</div><div className="tiny faint">{ago(e.at)}{e.target ? '' : ' · no EHR connected yet'}</div></div><Pill tone={e.status === 'sent' ? 'good' : e.status === 'failed' ? 'bad' : 'outline'}>{EHR_LABEL[e.status] || e.status}</Pill></div>)}{(!c.ehrOutbox || c.ehrOutbox.length === 0) && <Empty>Nothing sent yet.</Empty>}</div>
+    </div>
   );
 }
 

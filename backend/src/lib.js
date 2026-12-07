@@ -2,7 +2,7 @@ import { REGION_LOCALE, REGION_CURRENCY, REGION_DIAL, REGION_TZ } from './region
 export const COLLECTIONS = [
   'settings', 'patients', 'appointments', 'waitlist', 'conversations', 'formPackets',
   'visits', 'treatmentPlans', 'communications', 'kioskSessions', 'activity', 'blocks', 'webhookLog', 'callbacks',
-  'calls', 'ehrOutbox', 'documents', 'labCases', 'images', 'tasks',
+  'calls', 'ehrOutbox', 'documents', 'labCases', 'images', 'tasks', 'clinicalNotes',
 ];
 
 let counter = 0;

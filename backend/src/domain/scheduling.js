@@ -11,8 +11,24 @@ export function provider(db, pId) { return db.settings.providers.find((p) => p.i
 export function location(db, lId) { return (db.settings.locations || []).find((l) => l.id === lId) || null; }
 export function defaultLocationId(db) { return db.settings.locations?.[0]?.id || null; }
 
+// A visit type can ask for a specialist: `specialty` on the visit type (matched against each provider's specialty
+// and qualifications), or, for clinics set up before that field existed, these built-in ones.
+const SPECIALTY_DEFAULTS = { vt_child: 'pediatric|paediatric|pedodont', vt_ortho: 'orthodont' };
+function specialtyMatcher(vt) {
+  const s = vt?.specialty || SPECIALTY_DEFAULTS[vt?.id];
+  if (!s) return null;
+  try { return new RegExp(s, 'i'); } catch { return new RegExp(String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
+}
+
 export function providersFor(db, vt, locationId = null) {
   let list = db.settings.providers.filter((p) => !vt || !vt.providerRole || p.role === vt.providerRole);
+  // Children see the pediatric dentist, braces consults the orthodontist — when the clinic has one at this location.
+  const re = specialtyMatcher(vt);
+  if (re) {
+    const atLoc = (p) => !locationId || !p.locationIds?.length || p.locationIds.includes(locationId);
+    const specialists = list.filter((p) => re.test(`${p.specialty || ''} ${p.qualifications || ''}`));
+    if (specialists.some(atLoc)) list = specialists;
+  }
   if (locationId) list = list.filter((p) => !p.locationIds?.length || p.locationIds.includes(locationId));
   if (!list.length) list = db.settings.providers.filter((p) => !locationId || !p.locationIds?.length || p.locationIds.includes(locationId));
   return list;

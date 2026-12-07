@@ -4,17 +4,48 @@ import { id, nowIso, bad, find, log } from '../lib.js';
 import { EVENTS, emit, pending } from '../domain/webhooks.js';
 import { resend, outboxSummary } from '../domain/ehr.js';
 import { mailConfigured } from '../domain/mailer.js';
-import { smsReady, whatsappReady } from '../domain/providers.js';
+import { smsReady, whatsappReady, twilioReady, channelStatus } from '../domain/providers.js';
 import { aiMode } from '../domain/frontDesk.js';
 
 const r = Router();
+
+/**
+ * Clinic messaging settings, validated strictly: these values end up in provider request URLs and payloads
+ * (with the server's credentials), so only the expected shapes and characters are kept.
+ */
+const ID = /^[0-9]{5,25}$/; const NAME = /^[a-z0-9_]{1,512}$/; const DLT = /^[A-Za-z0-9_-]{3,64}$/; const PHONE = /^\+?[0-9]{6,15}$/; const SENDER = /^[A-Za-z0-9]{3,11}$|^MG[0-9a-f]{32}$/;
+const PARAM = /^[a-zA-Z]{1,24}$/;
+const pick = (v, re) => (typeof v === 'string' && re.test(v.trim()) ? v.trim() : '');
+const params = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string' && PARAM.test(x)).slice(0, 10) : []);
+const tplMap = (obj, key, re) => Object.fromEntries(Object.entries(obj && typeof obj === 'object' ? obj : {}).filter(([k]) => /^[a-z_]{2,30}$/.test(k)).map(([k, t]) => [k, { [key]: pick(t?.[key], re), params: params(t?.params) }]).filter(([, t]) => t[key]).slice(0, 40));
+export function cleanMessaging(m = {}) {
+  const wa = m.whatsapp || {}; const sms = m.sms || {}; const voice = m.voice || {};
+  return {
+    provider: ['none', 'whatsapp', 'sms', 'both'].includes(m.provider) ? m.provider : 'none',
+    whatsapp: {
+      phoneNumberId: pick(wa.phoneNumberId, ID), number: pick(wa.number, PHONE),
+      template: wa.template?.name && NAME.test(wa.template.name) ? { name: wa.template.name, params: params(wa.template.params) } : null,
+      templates: tplMap(wa.templates, 'name', NAME),
+      languages: Object.fromEntries(Object.entries(wa.languages || {}).filter(([k, v]) => /^[a-z]{2,3}$/.test(k) && /^[a-z]{2,3}(_[A-Z]{2})?$/.test(String(v)))),
+    },
+    sms: {
+      provider: ['auto', 'msg91', 'twilio'].includes(sms.provider) ? sms.provider : 'auto',
+      from: pick(sms.from, PHONE) || pick(sms.from, SENDER), senderId: pick(sms.senderId, SENDER), dltEntityId: pick(sms.dltEntityId, /^[0-9]{10,25}$/),
+      template: sms.template?.id && DLT.test(sms.template.id) ? { id: sms.template.id, params: params(sms.template.params) } : null,
+      templates: tplMap(sms.templates, 'id', DLT),
+    },
+    voice: { number: pick(voice.number, PHONE), forwardTo: pick(voice.forwardTo, PHONE) },
+  };
+}
+
 const cfg = (db) => (db.settings.integrations ||= { apiKey: '', webhooks: [], messaging: { provider: 'none' }, ehr: {}, abdm: {} });
 
 /** What is switched on. Provider credentials live in the server environment, never in clinic settings. */
 r.get('/status', (req, res) => {
   const db = req.db; const c = cfg(db); const m = db.settings.marketing || {};
   res.json({
-    server: { email: mailConfigured(), sms: smsReady(), whatsapp: whatsappReady(), ai: aiMode() === 'claude' },
+    server: { email: mailConfigured(), sms: smsReady(db), whatsapp: whatsappReady(db), voice: twilioReady(), ai: aiMode() === 'claude' },
+    channels: channelStatus(db),
     clinic: { googleReview: !!m.googleReviewUrl, calendarFeeds: !!db.settings.calendarFeeds?.enabled || undefined, webhooks: c.webhooks.length, apiKey: !!c.apiKey },
     outbox: { simulated: db.communications.filter((x) => x.delivery === 'simulated').length, failed: db.communications.filter((x) => x.delivery === 'failed').length, sent: db.communications.filter((x) => x.delivery === 'sent').length },
   });
@@ -36,7 +67,7 @@ r.delete('/api-key', (req, res) => { cfg(req.db).apiKey = ''; req.store.save(); 
 
 r.put('/config', (req, res) => {
   const c = cfg(req.db); const b = req.body || {};
-  if (b.messaging) c.messaging = { ...c.messaging, ...b.messaging };
+  if (b.messaging) c.messaging = cleanMessaging({ ...c.messaging, ...b.messaging });
   if (b.ehr) c.ehr = { ...c.ehr, ...b.ehr };
   if (b.abdm) c.abdm = { ...c.abdm, ...b.abdm };
   req.store.save();

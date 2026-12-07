@@ -110,7 +110,7 @@ export function eligibleAudience(db, segmentId, locationId = null) {
 
 export function segmentPatients(db, segmentId, { locationId = null } = {}) {
   const now = nowIso(); const today = dayKey(now);
-  let list = db.patients.filter((p) => p.marketingOptIn !== false && p.phone && (!locationId || p.locationId === locationId));
+  let list = db.patients.filter((p) => p.marketingOptIn === true && p.phone && (!locationId || p.locationId === locationId));
   const age = (p) => (p.dob ? Math.floor((new Date(now) - new Date(p.dob)) / (365.25 * 86400000)) : null);
   switch (segmentId) {
     case 'overdue_recall': return list.filter((p) => p.nextRecallDue && p.nextRecallDue < today && !db.appointments.some((a) => a.patientId === p.id && ['scheduled', 'confirmed'].includes(a.status) && a.start > now));
@@ -283,7 +283,7 @@ export function queueVisitFollowups(db, appointment) {
   const m = marketingSettings(db);
   const patient = db.patients.find((p) => p.id === appointment.patientId);
   if (!patient) return [];
-  const optedOut = patient.marketingOptIn === false;
+  const optedOut = patient.marketingOptIn !== true;
   const ctx = { provider: db.settings.providers.find((p) => p.id === appointment.providerId), visitType: db.settings.visitTypes.find((v) => v.id === appointment.visitTypeId), location: (db.settings.locations || []).find((l) => l.id === appointment.locationId) };
   const out = []; const add = (goal, delayMin) => { if (!enabledFor(m, goal)) return; const q = queueMessage(db, { goal, patient, appointment, ctx, delayMin }); if (q) out.push(q); };
   if (!optedOut) {
@@ -303,7 +303,7 @@ export function queueBirthdays(db, { now = new Date() } = {}) {
   const md = dayKey(now.toISOString()).slice(5); const year = dayKey(now.toISOString()).slice(0, 4);
   let n = 0;
   for (const p of db.patients) {
-    if (p.marketingOptIn === false || !p.phone || !p.dob || p.dob.slice(5) !== md) continue;
+    if (p.marketingOptIn !== true || !p.phone || !p.dob || p.dob.slice(5) !== md) continue;
     if (queueMessage(db, { goal: 'birthday', patient: p, key: `birthday:${p.id}:${year}`, delayMin: 0 })) n++;
   }
   return n;

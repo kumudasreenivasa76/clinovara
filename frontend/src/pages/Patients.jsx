@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { IconSearch, IconPlus, IconUpload, IconDownload, IconId, IconUsers, IconCalendarPlus, IconMessage, IconPencil, IconCheck } from '@tabler/icons-react';
-import { get, post, patch } from '../lib/api.js';
+import { IconSearch, IconPlus, IconUpload, IconDownload, IconId, IconUsers, IconCalendarPlus, IconMessage, IconPencil, IconCheck, IconShieldLock } from '@tabler/icons-react';
+import { get, post, patch, downloadFile } from '../lib/api.js';
 import { fmtWhen, fmtDate, fullName, fmtPhone, fmtMoney, ago, LANG_NAME } from '../lib/format.js';
 import { Card, Body, Pill, Avatar, Empty, usePoll, useAction, Modal, Field, Stat, Seg } from '../components/ui.jsx';
 import { navigate } from '../App.jsx';
@@ -58,6 +58,42 @@ export default function Patients({ hash, branch, locations }) {
 
 const TYPE_LABEL = IS_US ? { private: 'PPO', pmjay: 'Medicaid / CHIP', cghs: 'Medicare Advantage', esic: 'Membership plan', corporate: 'HMO / DHMO', self: 'Self-pay' } : { private: 'Private / TPA', pmjay: 'PM-JAY', cghs: 'CGHS', esic: 'ESIC', corporate: 'Corporate', self: 'Self-pay' };
 
+
+/** Where a message got to: delivered and read come back from WhatsApp / SMS; blocked means no consent. */
+function DeliveryPill({ c }) {
+  const st = c.delivery === 'blocked' ? 'blocked' : c.deliveryStatus || c.delivery;
+  const map = { read: ['good', 'Read'], delivered: ['good', 'Delivered'], sent: ['accent', 'Sent'], queued: ['outline', 'Sending'], failed: ['bad', 'Failed'], blocked: ['warn', 'Not sent: no consent'], simulated: ['outline', 'Not sent (no provider)'] };
+  const [tone, label] = map[st] || ['outline', st || ''];
+  return label ? <Pill tone={tone}>{label}</Pill> : null;
+}
+
+/** DPDP Act: what the patient agreed to, the record of each change, a copy of their data, and erasure. */
+function PrivacyPanel({ p, onChanged, onErased }) {
+  const [c, setC] = useState(null);
+  const [run, busy] = useAction();
+  const load = () => get(`/api/patients/${p.id}/consent`).then(setC).catch(() => {});
+  useEffect(() => { load(); }, [p.id]); // eslint-disable-line
+  if (!c) return null;
+  const change = (purpose, granted) => run(async () => { await post(`/api/patients/${p.id}/consent`, { purpose, granted, source: 'staff', note: granted ? 'Patient agreed' : 'Patient asked to stop' }); load(); onChanged(); }, 'Consent updated');
+  const erase = () => {
+    if (!window.confirm(`Erase ${fullName(p)}'s personal details? Name, phone, email, forms and message text are removed. Visits, payments and clinical notes are kept, as the law requires. This cannot be undone.`)) return;
+    run(async () => { await post(`/api/patients/${p.id}/erase`, { confirm: 'ERASE', reason: 'Patient request' }); onErased(); }, 'Personal details erased');
+  };
+  const row = (purpose) => (
+    <div className="row between" key={purpose}>
+      <div><div className="small strong">{c.purposes[purpose]}</div><div className="tiny muted">{purpose === 'marketing' ? 'Needs the patient’s clear yes.' : 'Allowed for care until the patient says STOP ALL.'}</div></div>
+      <div className="row gap-6"><Pill tone={c.current[purpose] ? 'good' : 'warn'}>{c.current[purpose] ? 'Agreed' : 'No'}</Pill><button className="btn sm" disabled={busy} onClick={() => change(purpose, !c.current[purpose])}>{c.current[purpose] ? 'Record a no' : 'Record a yes'}</button></div>
+    </div>
+  );
+  return (
+    <div className="col gap-12">
+      <Card soft><Body className="col gap-12">{row('reminders')}{row('marketing')}<div className="tiny muted">Patients can also reply STOP, STOP ALL or START on WhatsApp or SMS, in English or their own language.</div></Body></Card>
+      <Card soft title="Consent history"><div className="list">{[...c.history].reverse().map((h) => <div className="list-item" key={h.id}><div className="grow small"><b>{h.purpose}</b>: {h.granted ? 'agreed' : 'withdrawn'} <span className="muted">· {h.source} · {h.by}{h.note ? ` · ${h.note}` : ''}</span></div><span className="tiny faint">{ago(h.at)}</span></div>)}{c.history.length === 0 && <Empty>No changes recorded yet.</Empty>}</div></Card>
+      <div className="row gap-6"><button className="btn sm" disabled={busy} onClick={() => run(() => downloadFile(`/api/patients/${p.id}/export`, `patient-${p.id}.json`), 'Downloaded')}><IconDownload size={14} />Copy of their data</button><button className="btn sm ghost" disabled={busy || p.erasedAt} onClick={erase}><IconShieldLock size={14} />Erase personal details</button><span className="tiny muted">Owners and admins only.</span></div>
+    </div>
+  );
+}
+
 function PatientProfile({ id, settings, onClose, onChange }) {
   const [p, setP] = useState(null);
   const [tab, setTab] = useState('overview');
@@ -79,9 +115,8 @@ function PatientProfile({ id, settings, onClose, onChange }) {
         <button className="btn sm" onClick={() => { onClose(); navigate(`#/schedule?patient=${p.id}`); }}><IconCalendarPlus size={14} />Book</button>
         <button className="btn sm" onClick={() => { onClose(); navigate('#/messages'); }}><IconMessage size={14} />Message</button>
         <button className="btn sm" onClick={() => setEditing(true)}><IconPencil size={14} />Edit details</button>
-        <a className="btn sm ghost" href={`/api/fhir/Patient/${p.id}/$everything`} target="_blank" rel="noreferrer">FHIR record</a>
       </div>
-      <Seg value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Overview' }, { value: 'appointments', label: `Visits (${p.appointments.length})` }, { value: 'plans', label: `Treatment (${p.treatmentPlans.length})` }, { value: 'forms', label: `Forms (${p.packets.length})` }, { value: 'messages', label: `Messages (${p.communications.length})` }]} />
+      <Seg value={tab} onChange={setTab} options={[{ value: 'overview', label: 'Overview' }, { value: 'appointments', label: `Visits (${p.appointments.length})` }, { value: 'plans', label: `Treatment (${p.treatmentPlans.length})` }, { value: 'forms', label: `Forms (${p.packets.length})` }, { value: 'messages', label: `Messages (${p.communications.length})` }, { value: 'privacy', label: 'Consent & privacy' }]} />
       {tab === 'overview' && (
         <div className="grid two">
           <Card soft><Body className="col gap-6 small">
@@ -105,7 +140,8 @@ function PatientProfile({ id, settings, onClose, onChange }) {
       {tab === 'appointments' && <Card soft><table className="table"><thead><tr><th>When</th><th>Visit</th><th>Dentist</th><th>Branch</th><th>Status</th><th>Fee</th></tr></thead><tbody>{p.appointments.map((a) => <tr key={a.id}><td className="small">{fmtWhen(a.start)}</td><td className="small">{a.visitType?.name}</td><td className="small muted">{a.provider?.name}</td><td className="small muted">{a.location?.name}</td><td><Pill status={a.status} /></td><td className="small">{a.fee ? <>{fmtMoney(a.fee)} <Pill status={a.paymentStatus || 'unpaid'} /></> : '—'}</td></tr>)}</tbody></table></Card>}
       {tab === 'plans' && <div className="col">{p.treatmentPlans.map((tp) => <Card soft key={tp.id}><Body className="col gap-4 small"><div className="row between"><b>Approved by {tp.approvedBy} · {fmtDate(tp.createdAt)}</b>{tp.nextVisitScheduled ? <Pill tone="good">Next visit booked</Pill> : <Pill tone="warn">Not booked</Pill>}</div>{tp.items.map((i) => <div key={i.id} className="row gap-6"><Pill status={i.status} />{i.procedure}{i.estCost ? <span className="muted">{fmtMoney(i.estCost)}</span> : null}</div>)}</Body></Card>)}{p.treatmentPlans.length === 0 && <Empty>No treatment plans.</Empty>}</div>}
       {tab === 'forms' && <Card soft><div className="list">{p.packets.map((k) => <div className="list-item" key={k.id}><div className="grow small">Forms for {fmtWhen(p.appointments.find((a) => a.id === k.appointmentId)?.start)}</div><Pill status={k.status} /><a className="btn sm ghost" href={`#/previsit?packet=${k.id}`} onClick={onClose}>Open</a></div>)}{p.packets.length === 0 && <Empty>No forms yet.</Empty>}</div></Card>}
-      {tab === 'messages' && <Card soft><div className="list">{p.communications.map((c) => <div className="list-item start" key={c.id}><div className="grow"><div className="row gap-6"><Pill tone="outline">{c.type}</Pill><span className="tiny faint">{c.channel} · {ago(c.sentAt)}{c.lang && c.lang !== 'en' ? ` · ${LANG_NAME[c.lang]}` : ''}</span></div><div className="small muted mt-8" style={{ marginTop: 4 }}>{c.body}</div></div></div>)}{p.communications.length === 0 && <Empty>No messages yet.</Empty>}</div></Card>}
+      {tab === 'messages' && <Card soft><div className="list">{p.communications.map((c) => <div className="list-item start" key={c.id}><div className="grow"><div className="row gap-6"><Pill tone="outline">{c.type}</Pill><span className="tiny faint">{c.deliveredVia || c.channel} · {ago(c.sentAt)}{c.lang && c.lang !== 'en' ? ` · ${LANG_NAME[c.lang]}` : ''}</span><DeliveryPill c={c} /></div>{c.blockedReason && <div className="tiny muted">Not sent: {c.blockedReason}</div>}{c.deliveryError && <div className="tiny muted">{c.deliveryError}</div>}<div className="small muted mt-8" style={{ marginTop: 4 }}>{c.body}</div></div></div>)}{p.communications.length === 0 && <Empty>No messages yet.</Empty>}</div></Card>}
+      {tab === 'privacy' && <PrivacyPanel p={p} onChanged={() => { load(); onChange(); }} onErased={() => { onChange(); onClose(); }} />}
       {editing && <PatientForm settings={settings} patient={p} onClose={() => setEditing(false)} onDone={() => { setEditing(false); load(); onChange(); }} />}
     </Modal>
   );

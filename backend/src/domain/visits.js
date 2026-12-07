@@ -5,6 +5,7 @@ import { emit } from './webhooks.js';
 import { assignReceiptNo } from './billing.js';
 import { queueVisitFollowups } from './marketing.js';
 import { REGION_CURRENCY } from '../region.js';
+import { recordConsent } from './consent.js';
 
 export const FORM_SECTIONS = [
   { key: 'medicalHistory', label: 'Medical history' },
@@ -65,7 +66,7 @@ export function updateSection(db, pk, sectionKey, data, { by = 'patient' } = {})
     if (data.abhaAddress) patient.abhaAddress = data.abhaAddress;
   }
   if (sectionKey === 'consent') {
-    if (patient && data.marketingOptIn !== undefined) { patient.marketingOptIn = !!data.marketingOptIn; patient.marketingOptChangedAt = nowIso(); }
+    if (patient && data.marketingOptIn !== undefined && !!data.marketingOptIn !== (patient.marketingOptIn === true)) recordConsent(db, patient, { purpose: 'marketing', granted: !!data.marketingOptIn, source: data.method === 'kiosk' ? 'kiosk' : 'form', by: fullName(patient) || 'Patient' });
     const v = db.visits.find((x) => x.appointmentId === pk.appointmentId);
     if (v) v.consentSignedAt = sec.updatedAt;
     emit(db, 'consent.signed', { patientId: pk.patientId, appointmentId: pk.appointmentId, signedAt: sec.updatedAt, by });

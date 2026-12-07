@@ -7,6 +7,7 @@ import { PROMPT_LIBRARY } from '../domain/promptLibrary.js';
 import { MANAGERS } from '../domain/auth.js';
 import { growth, SOURCES } from '../domain/growth.js';
 import { ruleDraft, sendWindowOpen, nextSendWindow, windowMessage } from '../domain/marketing.js';
+import { recordConsent } from '../domain/consent.js';
 
 const r = Router();
 const manager = (req) => { if (!MANAGERS.has(req.role)) bad('Only an owner or admin can do this'); };
@@ -16,7 +17,7 @@ r.get('/', (req, res) => {
   queueBirthdays(db); dispatchQueue(db); req.store.save();
   const campaigns = (db.settings.marketingCampaigns || []).map((c) => ({ ...c, audienceCount: segmentPatients(db, c.segment, { locationId: c.locationId }).length, eligibleCount: eligibleAudience(db, c.segment, c.locationId).length }));
   const queue = (db.settings.marketingQueue || []).map((q) => ({ ...q, patient: db.patients.find((p) => p.id === q.patientId) || null }));
-  res.json({ settings: m, prompts: db.settings.marketingPrompts, campaigns, queue, goals: GOALS, segments: SEGMENTS.map((s) => ({ ...s, count: segmentPatients(db, s.id).length })), optedIn: db.patients.filter((p) => p.marketingOptIn !== false && p.phone).length, optedOut: db.patients.filter((p) => p.marketingOptIn === false).length, pendingApprovals: campaigns.filter((c) => c.status === 'pending_approval').length + queue.filter((q) => q.status === 'pending_approval').length, canApprove: MANAGERS.has(req.role), automations: AUTOMATIONS, tones: TONES });
+  res.json({ settings: m, prompts: db.settings.marketingPrompts, campaigns, queue, goals: GOALS, segments: SEGMENTS.map((s) => ({ ...s, count: segmentPatients(db, s.id).length })), optedIn: db.patients.filter((p) => p.marketingOptIn === true && p.phone).length, optedOut: db.patients.filter((p) => p.marketingOptIn !== true).length, pendingApprovals: campaigns.filter((c) => c.status === 'pending_approval').length + queue.filter((q) => q.status === 'pending_approval').length, canApprove: MANAGERS.has(req.role), automations: AUTOMATIONS, tones: TONES });
 });
 
 /** Results and opportunities for the Growth tab. */
@@ -48,14 +49,14 @@ r.post('/prompts/test', async (req, res) => { res.json(await testPrompt(req.db, 
 r.get('/patients', (req, res) => {
   const db = req.db; const m = marketingSettings(db); const seg = String(req.query.segment || 'all'); const q = String(req.query.q || '').toLowerCase().trim();
   const cap = m.frequencyCapDays; const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-  let list = seg === 'opted_out' ? db.patients.filter((p) => p.marketingOptIn === false) : segmentPatients(db, seg);
+  let list = seg === 'opted_out' ? db.patients.filter((p) => p.marketingOptIn !== true) : segmentPatients(db, seg);
   if (q) list = list.filter((p) => `${p.firstName} ${p.lastName} ${p.phone}`.toLowerCase().includes(q));
   const rows = list.slice(0, 150).map((p) => {
     const mine = db.communications.filter((c) => c.patientId === p.id && ['marketing', 'recall', 'treatment', 'thank_you', 'review_request'].includes(c.type));
     const last = mine.reduce((a, c) => (!a || c.sentAt > a.sentAt ? c : a), null);
-    return { id: p.id, name: fullName(p), phone: p.phone, lang: p.preferredLanguage, optIn: p.marketingOptIn !== false, source: p.source || '', lastVisit: p.lastVisit || null, lastMessage: last ? { at: last.sentAt, type: last.type, goal: last.meta?.goal || null } : null, messages30: mine.filter((c) => c.sentAt >= since30).length, paused: recentlyMarketed(db, p.id, cap) };
+    return { id: p.id, name: fullName(p), phone: p.phone, lang: p.preferredLanguage, optIn: p.marketingOptIn === true, source: p.source || '', lastVisit: p.lastVisit || null, lastMessage: last ? { at: last.sentAt, type: last.type, goal: last.meta?.goal || null } : null, messages30: mine.filter((c) => c.sentAt >= since30).length, paused: recentlyMarketed(db, p.id, cap) };
   });
-  res.json({ total: list.length, shown: rows.length, capDays: cap, rows, optedOut: db.patients.filter((p) => p.marketingOptIn === false).length });
+  res.json({ total: list.length, shown: rows.length, capDays: cap, rows, optedOut: db.patients.filter((p) => p.marketingOptIn !== true).length });
 });
 
 r.post('/campaigns/:id/duplicate', (req, res) => {
@@ -122,6 +123,6 @@ r.post('/queue/approve-all', (req, res) => { manager(req); let n = 0; for (const
 r.post('/queue/dispatch', (req, res) => { const n = dispatchQueue(req.db, { by: req.user }); req.store.save(); res.json({ sent: n }); });
 
 // Patient opt-in / opt-out
-r.post('/optout/:patientId', (req, res) => { const p = find(req.db.patients, req.params.patientId, 'Patient'); p.marketingOptIn = req.body?.optIn === true; p.marketingOptChangedAt = nowIso(); req.store.save(); res.json({ id: p.id, marketingOptIn: p.marketingOptIn }); });
+r.post('/optout/:patientId', (req, res) => { const p = find(req.db.patients, req.params.patientId, 'Patient'); recordConsent(req.db, p, { purpose: 'marketing', granted: req.body?.optIn === true, source: 'staff', by: req.user, note: req.body?.note }); req.store.save(); res.json({ id: p.id, marketingOptIn: p.marketingOptIn }); });
 
 export default r;

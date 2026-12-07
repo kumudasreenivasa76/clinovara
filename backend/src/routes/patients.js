@@ -3,6 +3,7 @@ import { id, nowIso, bad, find, digits, log, fullName, csvCell, parseCsv } from 
 import { packetStatus } from '../domain/visits.js';
 import { emit } from '../domain/webhooks.js';
 import { REGION_DIAL } from '../region.js';
+import { PURPOSES, hasConsent, recordConsent, exportPatient, erasePatient } from '../domain/consent.js';
 
 const r = Router();
 const FIELDS = ['firstName', 'lastName', 'dob', 'gender', 'phone', 'email', 'abhaNumber', 'abhaAddress', 'preferredLanguage', 'locationId', 'city', 'address', 'lastVisit', 'nextRecallDue', 'notes', 'source'];
@@ -86,6 +87,35 @@ r.get('/:id', (req, res) => {
     family: db.patients.filter((x) => x.id !== p.id && x.phone && x.phone === p.phone).map((x) => ({ id: x.id, name: fullName(x), dob: x.dob })),
     totalPaid: appointments.filter((a) => a.paymentStatus === 'paid').reduce((s, a) => s + (a.paidAmount || 0), 0),
   });
+});
+
+// ── Patient rights under the DPDP Act: consent history, a copy of their data, and erasure ──────────────────────
+r.get('/:id/consent', (req, res) => {
+  const p = find(req.db.patients, req.params.id, 'Patient');
+  res.json({ purposes: PURPOSES, current: { reminders: hasConsent(p, 'reminders'), marketing: hasConsent(p, 'marketing') }, history: p.consentLog || [] });
+});
+r.post('/:id/consent', (req, res) => {
+  const p = find(req.db.patients, req.params.id, 'Patient'); const b = req.body || {};
+  if (!PURPOSES[b.purpose]) bad('purpose must be reminders or marketing');
+  if (typeof b.granted !== 'boolean') bad('granted must be true or false');
+  const entry = recordConsent(req.db, p, { purpose: b.purpose, granted: b.granted, source: ['staff', 'phone', 'paper', 'form', 'kiosk'].includes(b.source) ? b.source : 'staff', by: req.user, note: b.note });
+  req.store.save();
+  res.status(201).json(entry);
+});
+r.get('/:id/export', (req, res) => {
+  const p = find(req.db.patients, req.params.id, 'Patient');
+  log(req.db, 'privacy', `${req.user} exported all data held about ${fullName(p)}`, { patientId: p.id });
+  req.store.save();
+  res.setHeader('Content-Disposition', `attachment; filename="patient-${p.id}.json"`);
+  res.json(exportPatient(req.db, p));
+});
+r.post('/:id/erase', (req, res) => {
+  const p = find(req.db.patients, req.params.id, 'Patient');
+  if (p.erasedAt) bad('This patient was already erased');
+  if (req.body?.confirm !== 'ERASE') bad('Send confirm: "ERASE" to erase this patient\'s personal details');
+  const out = erasePatient(req.db, p, { by: req.user, reason: req.body?.reason });
+  req.store.save();
+  res.json(out);
 });
 
 r.patch('/:id', (req, res) => {

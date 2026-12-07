@@ -87,7 +87,7 @@ export async function improvePrompt(db, { body, goal }) {
 
 /** Try a prompt on a real patient's details without saving anything or messaging anyone. Works on unapproved prompts. */
 export async function testPrompt(db, { body, goal, lang = 'en', patientId, brief = '', festival = '' }) {
-  const patient = db.patients.find((p) => p.id === patientId) || db.patients.find((p) => p.marketingOptIn !== false && p.phone) || db.patients[0];
+  const patient = db.patients.find((p) => p.id === patientId) || db.patients.find((p) => p.marketingOptIn === true && p.phone) || db.patients[0];
   const provider = db.settings.providers[0];
   const ctx = { patient, provider, brief, festival, lang, treatment: 'a crown on tooth 46', location: db.settings.locations?.[0] };
   const rendered = renderCopy(db, body, ctx);

@@ -72,7 +72,7 @@ export function growth(db, { days = 30, locationId = null } = {}) {
   const fresh = patients.filter((p) => p.createdAt >= from);
   const srcCount = new Map();
   for (const p of fresh) { const k = p.source || 'Not recorded'; srcCount.set(k, (srcCount.get(k) || 0) + 1); }
-  const optedIn = db.patients.filter((p) => p.marketingOptIn !== false).length;
+  const optedIn = db.patients.filter((p) => p.marketingOptIn === true).length;
 
   return {
     days, attributionDays: ATTRIBUTION_DAYS, now: { messages: cur.messages, reached: cur.reached, bookings: cur.bookings, revenue: cur.revenue, reviewRequests: cur.reviewRequests, thankYous: cur.thankYous },

@@ -7,6 +7,7 @@ import { emit } from '../domain/webhooks.js';
 import crypto from 'node:crypto';
 import { rateLimit } from '../lib-ratelimit.js';
 import { REGION_DIAL } from '../region.js';
+import { deliver } from '../domain/messaging.js';
 
 /** A signed-out visitor to a real clinic. The demo clinic keeps the open simulation used by the patient-chat demo page. */
 const isVisitor = (req) => req.role === 'public' && !req.tenant?.demo;
@@ -114,7 +115,11 @@ r.post('/:id/messages', async (req, res) => {
   if (b.from === 'staff') {
     conv.messages.push({ id: id('msg'), from: 'staff', by: req.user, text: b.text, at: nowIso() });
     conv.status = 'staff'; conv.assignedTo = conv.assignedTo || req.user; conv.unread = false; conv.updatedAt = nowIso();
-    db.communications.unshift({ id: id('cm'), patientId: conv.patientId, type: 'custom', channel: conv.channel, body: b.text, sentAt: nowIso(), status: 'sent', by: req.user, conversationId: conv.id, delivery: 'simulated' });
+    const c = { id: id('cm'), patientId: conv.patientId, type: 'custom', channel: conv.channel, body: b.text, sentAt: nowIso(), status: 'sent', by: req.user, conversationId: conv.id, delivery: 'simulated' };
+    db.communications.unshift(c);
+    // A staff reply on a WhatsApp or SMS thread goes to the patient's phone (when that channel is connected).
+    const patient = conv.patientId ? db.patients.find((p) => p.id === conv.patientId) : null;
+    if (['whatsapp', 'sms'].includes(conv.channel)) deliver(db, c, { patient, phone: conv.contactPhone || patient?.phone }).finally(() => req.store.save());
     req.store.save();
     return res.json({ conversation: summary(db, conv), reply: null });
   }

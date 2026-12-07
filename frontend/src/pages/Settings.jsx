@@ -248,6 +248,7 @@ function IntegrationsTab() {
   return (
     <div className="col gap-16">
       <StatusBoard status={status} cfg={cfg} />
+      <ChannelsCard cfg={cfg} status={status} onSaved={() => { load(); get('/api/integrations/status').then(setStatus).catch(() => {}); }} />
       <Card title="Calendar feeds (Google, Outlook, Apple)" actions={<div className="row gap-6">{feeds?.enabled && <button className="btn sm ghost" onClick={() => run(async () => { await post('/api/calendar/key', { disable: true }); loadFeeds(); }, 'Feeds disabled')}>Disable</button>}<button className="btn sm" disabled={busy} onClick={() => run(async () => { await post('/api/calendar/key'); loadFeeds(); }, feeds?.enabled ? 'Feed links rotated' : 'Feeds enabled')}>{feeds?.enabled ? 'Rotate links' : 'Enable feeds'}</button></div>}>
         <Body className="col">
           <div className="small muted">Each dentist gets a private subscription link. In Google Calendar: Other calendars → + → From URL. In Outlook: Add calendar → Subscribe from web. On iPhone: Settings → Calendar → Accounts → Add subscribed calendar. Appointments and leave blocks appear within 15 minutes; patients get add-to-calendar links in their confirmations.</div>
@@ -285,14 +286,12 @@ function IntegrationsTab() {
         <Card title={<span className="row gap-6"><IconPlugConnected size={16} />Connected systems</span>}><Body className="col">
           <Field label="EHR / practice software name"><input className="input" value={cfg.ehr?.name || ''} onChange={(e) => setCfg({ ...cfg, ehr: { ...cfg.ehr, name: e.target.value } })} placeholder="e.g. Dentee, Carestack, Practo Ray, custom HMIS" /></Field>
           <Field label="Their FHIR base URL (for future two-way sync)"><input className="input mono" value={cfg.ehr?.fhirBaseUrl || ''} onChange={(e) => setCfg({ ...cfg, ehr: { ...cfg.ehr, fhirBaseUrl: e.target.value } })} placeholder="https://ehr.example/fhir" /></Field>
-          <div className="divider" />
-          <Field label="Messaging provider"><select className="input" value={cfg.messaging?.provider || 'none'} onChange={(e) => setCfg({ ...cfg, messaging: { ...cfg.messaging, provider: e.target.value } })}><option value="none">None (messages stay in the outbox)</option><option value="whatsapp_cloud">WhatsApp Business — Meta Cloud API</option><option value="gupshup">WhatsApp — Gupshup</option><option value="interakt">WhatsApp — Interakt</option><option value="msg91">SMS — MSG91</option><option value="kaleyra">SMS — Kaleyra</option><option value="twilio">Twilio</option></select></Field>
-          <Field label="Sender ID / phone number ID"><input className="input" value={cfg.messaging?.senderId || ''} onChange={(e) => setCfg({ ...cfg, messaging: { ...cfg.messaging, senderId: e.target.value } })} /></Field>
+
           <div className="divider" />
           <label className="check small"><input type="checkbox" checked={!!cfg.abdm?.enabled} onChange={(e) => setCfg({ ...cfg, abdm: { ...cfg.abdm, enabled: e.target.checked } })} />Registered as an ABDM Health Information Provider (HIP)</label>
           <div className="grid two"><Field label="HIP ID"><input className="input mono" value={cfg.abdm?.hipId || ''} onChange={(e) => setCfg({ ...cfg, abdm: { ...cfg.abdm, hipId: e.target.value } })} /></Field><Field label="HIP name"><input className="input" value={cfg.abdm?.hipName || ''} onChange={(e) => setCfg({ ...cfg, abdm: { ...cfg.abdm, hipName: e.target.value } })} /></Field></div>
-          <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(async () => { await put('/api/integrations/config', { ehr: cfg.ehr, messaging: cfg.messaging, abdm: cfg.abdm }); load(); }, 'Integration settings saved')}><IconDeviceFloppy size={16} />Save</button>
-          <div className="tiny muted">These settings are stored for the connector; sending through the provider and ABDM consent-manager flows are not wired in this build. Messages are recorded in the outbox until they are.</div>
+          <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(async () => { await put('/api/integrations/config', { ehr: cfg.ehr, abdm: cfg.abdm }); load(); }, 'Integration settings saved')}><IconDeviceFloppy size={16} />Save</button>
+          <div className="tiny muted">ABDM consent-manager flows are not wired in this build; these details are stored for when they are. WhatsApp, SMS and calls are set up in their own card above.</div>
         </Body></Card>
       </div>
       <Card title={<span className="row gap-6"><IconPlugConnected size={16} />EHR record queue</span>}>
@@ -313,6 +312,83 @@ function IntegrationsTab() {
         </div>
       </details>
     </div>
+  );
+}
+
+
+/** Message types a clinic sends, for the template rows. */
+const MSG_TYPES = [['reminder', 'Appointment reminder'], ['forms', 'Pre-visit form'], ['token', 'Check-in token'], ['recall', 'Recall'], ['missed_appointment', 'Missed appointment'], ['missed_call', 'Missed call'], ['receipt', 'Receipt'], ['waitlist', 'Waitlist offer'], ['treatment', 'Treatment follow-up'], ['aftercare', 'Aftercare'], ['marketing', 'Campaigns']];
+const PARAM_HELP = 'firstName, lastName, practice, phone, visitType, provider, location, when, date, time, token, message';
+const listOf = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+
+/** WhatsApp, SMS and phone calls: what is live, what is missing, and the clinic's own numbers and templates. */
+function ChannelsCard({ cfg, status, onSaved }) {
+  const [m, setM] = useState(() => JSON.parse(JSON.stringify(cfg.messaging || {})));
+  const [run, busy] = useAction();
+  const toast = useToast();
+  const ch = status?.channels;
+  const origin = window.location.origin;
+  const set = (path, value) => setM((prev) => { const next = JSON.parse(JSON.stringify(prev)); let o = next; const keys = path.split('.'); keys.slice(0, -1).forEach((k) => { o[k] = o[k] && typeof o[k] === 'object' ? o[k] : {}; o = o[k]; }); o[keys.at(-1)] = value; return next; });
+  const tplRow = (kind, type, label) => {
+    const key = kind === 'whatsapp' ? 'name' : 'id';
+    const t = m[kind]?.templates?.[type] || {};
+    return <div className="grid" style={{ gridTemplateColumns: '170px 1fr 1fr', gap: 8 }} key={`${kind}-${type}`}>
+      <span className="small" style={{ alignSelf: 'center' }}>{label}</span>
+      <input className="input mono" placeholder={kind === 'whatsapp' ? 'template_name' : 'DLT template / flow ID'} value={t[key] || ''} onChange={(e) => set(`${kind}.templates.${type}`, { ...t, [key]: e.target.value.trim() })} />
+      <input className="input mono" placeholder="firstName, when" value={(t.params || []).join(', ')} onChange={(e) => set(`${kind}.templates.${type}`, { ...t, params: listOf(e.target.value) })} />
+    </div>;
+  };
+  const item = (ok, text) => <div className="row gap-6 small"><span className={`review-dot ${ok ? 'ok' : ''}`}>{ok ? '✓' : '–'}</span>{text}</div>;
+  const hook = (label, path) => <div className="row between small" key={path}><span>{label}</span><span className="row gap-6"><code className="mono tiny">{origin}{path}</code><button className="btn sm ghost icon" onClick={() => { navigator.clipboard?.writeText(origin + path); toast('Copied'); }}><IconCopy size={12} /></button></span></div>;
+  const save = () => run(async () => { await put('/api/integrations/config', { messaging: m }); onSaved(); }, 'Saved');
+  return (
+    <Card title={<span className="row gap-6"><IconPhoneCall size={16} />WhatsApp, SMS and calls</span>} actions={<button className="btn primary sm" disabled={busy} onClick={save}><IconDeviceFloppy size={14} />Save</button>}>
+      <Body className="col gap-16">
+        <div className="grid three">
+          <div className="col gap-6"><b className="small">WhatsApp</b>
+            {item(ch?.whatsapp.credentials, 'Meta access token on the server')}
+            {item(ch?.whatsapp.webhookSecret && ch?.whatsapp.verifyToken, 'Webhook secret and verify token on the server')}
+            {item(ch?.whatsapp.phoneNumberId, 'Your WhatsApp phone number ID')}
+            {item(ch?.whatsapp.generalTemplate || ch?.whatsapp.templates.length, 'An approved template for messages outside 24 hours')}
+          </div>
+          <div className="col gap-6"><b className="small">SMS</b>
+            {item(!!ch?.sms.provider, ch?.sms.provider ? `Provider: ${ch.sms.provider === 'msg91' ? 'MSG91' : 'Twilio'}` : 'MSG91 or Twilio keys on the server')}
+            {item(!!ch?.sms.senderId, 'DLT sender ID (header) registered')}
+            {item(ch?.sms.dltTemplates.length || ch?.sms.generalTemplate, 'DLT templates registered for your messages')}
+          </div>
+          <div className="col gap-6"><b className="small">Phone calls</b>
+            {item(ch?.voice.twilio, 'Twilio keys on the server')}
+            {item(!!ch?.voice.number, 'Your Twilio phone number')}
+            {item(!!ch?.voice.forwardTo, 'A clinic number to put callers through to')}
+            {item(!!ch?.voice.publicUrl, 'Public address set (CLINOVARA_PUBLIC_URL)')}
+          </div>
+        </div>
+        <details className="setup-more"><summary className="small strong">Webhook addresses to paste into Meta and Twilio</summary><div className="col gap-6" style={{ paddingTop: 8 }}>
+          {hook('WhatsApp (Meta app → WhatsApp → Configuration)', '/api/telephony/whatsapp')}
+          {hook('Twilio number → A call comes in', '/api/telephony/twilio/voice')}
+          {hook('Twilio number → Call status changes', '/api/telephony/twilio/voice/status')}
+          {hook('Twilio number → A message comes in', '/api/telephony/twilio/sms')}
+          <div className="tiny muted">Every request is checked against the provider's signature, so these addresses are safe to share with Meta and Twilio.</div>
+        </div></details>
+        <div className="grid two">
+          <Field label="WhatsApp phone number ID" hint="Meta app → WhatsApp → API setup"><input className="input mono" value={m.whatsapp?.phoneNumberId || ''} onChange={(e) => set('whatsapp.phoneNumberId', e.target.value.trim())} placeholder="1234567890123" /></Field>
+          <Field label="General WhatsApp template" hint={`Used for any message outside 24 hours that has no template of its own. Parameters: ${PARAM_HELP}`}><div className="row gap-6"><input className="input mono" value={m.whatsapp?.template?.name || ''} onChange={(e) => set('whatsapp.template', { ...(m.whatsapp?.template || {}), name: e.target.value.trim() })} placeholder="clinic_update" /><input className="input mono" value={(m.whatsapp?.template?.params || []).join(', ')} onChange={(e) => set('whatsapp.template', { ...(m.whatsapp?.template || {}), params: listOf(e.target.value) })} placeholder="firstName, practice, message" /></div></Field>
+        </div>
+        <details className="setup-more"><summary className="small strong">WhatsApp templates per message (name and parameters, in order)</summary><div className="col gap-6" style={{ paddingTop: 8 }}>{MSG_TYPES.map(([t, l]) => tplRow('whatsapp', t, l))}</div></details>
+        <div className="divider" />
+        <div className="grid three">
+          <Field label="SMS provider"><select className="input" value={m.sms?.provider || 'auto'} onChange={(e) => set('sms.provider', e.target.value)}><option value="auto">Automatic</option><option value="msg91">MSG91 (India, DLT)</option><option value="twilio">Twilio</option></select></Field>
+          <Field label="DLT sender ID (header)" hint="6 letters, e.g. SMLCRE"><input className="input mono" value={m.sms?.senderId || ''} onChange={(e) => set('sms.senderId', e.target.value.trim())} /></Field>
+          <Field label="DLT principal entity ID"><input className="input mono" value={m.sms?.dltEntityId || ''} onChange={(e) => set('sms.dltEntityId', e.target.value.trim())} /></Field>
+        </div>
+        <details className="setup-more"><summary className="small strong">DLT SMS templates per message (registered template or MSG91 flow ID, and its variables in order)</summary><div className="col gap-6" style={{ paddingTop: 8 }}>{MSG_TYPES.map(([t, l]) => tplRow('sms', t, l))}<div className="tiny muted">India requires every SMS to match a DLT-registered template. A message type without one is not sent by SMS.</div></div></details>
+        <div className="divider" />
+        <div className="grid two">
+          <Field label="Your Twilio number (patients call and text this)"><input className="input mono" value={m.voice?.number || ''} onChange={(e) => { set('voice.number', e.target.value.trim()); set('sms.from', e.target.value.trim()); }} placeholder="+918041234567" /></Field>
+          <Field label="Put callers through to" hint="When the assistant needs a person during opening hours"><input className="input mono" value={m.voice?.forwardTo || ''} onChange={(e) => set('voice.forwardTo', e.target.value.trim())} placeholder="+918041234500" /></Field>
+        </div>
+      </Body>
+    </Card>
   );
 }
 
@@ -498,8 +574,9 @@ function TryACall({ enabled }) {
 
 const LIVE_ROWS = [
   ['email', 'Email', 'Verification codes, password resets and team invitations', 'Set RESEND_API_KEY and MAIL_FROM on the server'],
-  ['sms', 'SMS', 'Phone verification and SMS reminders', 'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM on the server'],
-  ['whatsapp', 'WhatsApp', 'Reminders, recalls and replies to patients', 'Set WHATSAPP_TOKEN and WHATSAPP_PHONE_ID on the server'],
+  ['whatsapp', 'WhatsApp', 'Reminders, recalls and two-way chat with patients', 'Set WHATSAPP_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN on the server, then fill in WhatsApp below'],
+  ['sms', 'SMS', 'Login codes and SMS reminders (DLT-registered in India)', 'Set MSG91_AUTH_KEY (India) or the TWILIO_* keys on the server, then add your DLT templates below'],
+  ['voice', 'Phone calls', 'The AI answers your clinic number in the caller\'s language', 'Set TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN on the server, then add your Twilio number below'],
   ['ai', 'Claude AI', 'Patient chat, marketing drafts and the staff assistant understand free-form questions (a rule engine runs without it)', 'Set ANTHROPIC_API_KEY on the server'],
 ];
 /** Which connections are live, and exactly what turns the others on. */

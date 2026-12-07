@@ -2,6 +2,7 @@ import { id, nowIso, log, fullName } from '../lib.js';
 import { whatsappReady, smsReady, sendWhatsApp, sendSms, intl } from './providers.js';
 import { emit } from './webhooks.js';
 import { REGION_LOCALE, REGION_DIAL } from '../region.js';
+import { messageAllowed } from './consent.js';
 
 function fmtWhen(iso) {
   return new Date(iso).toLocaleString(REGION_LOCALE, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -40,16 +41,18 @@ export function renderTemplate(db, templateIdOrBody, ctx = {}) {
 }
 
 /**
- * Records an outbound message. This app does not connect to WhatsApp/SMS/email providers:
- * messages are stored in the outbox and shown in the patient's thread. A provider integration
- * (WhatsApp Business API, MSG91, Twilio, …) hooks in here; `integrations.messaging` in settings holds its config.
+ * Records an outbound message, checks the patient's consent, and hands it to WhatsApp / SMS when connected
+ * (see deliver). Every message is kept in the outbox and in the patient's thread either way.
  */
 export function sendCommunication(db, { patientId, type, body, channel, appointmentId = null, meta = {}, by = 'Clinovara' }) {
   const patient = db.patients.find((p) => p.id === patientId);
   const ch = channel || db.settings.locale?.defaultChannel || 'sms';
-  const c = { id: id('cm'), patientId, type, channel: ch, body, sentAt: nowIso(), status: 'sent', appointmentId, meta, by, delivery: db.settings.integrations?.messaging?.provider && db.settings.integrations.messaging.provider !== 'none' ? 'queued' : 'simulated', lang: patient?.preferredLanguage || 'en' };
+  const c = { id: id('cm'), patientId, type, channel: ch, body, sentAt: nowIso(), status: 'sent', appointmentId, meta, by, delivery: 'simulated', lang: patient?.preferredLanguage || 'en' };
   db.communications.unshift(c);
-  dispatchToProvider(db, c, patient);
+  // DPDP: nothing goes to a patient who has not agreed to this kind of message. The attempt stays in the outbox, marked.
+  const allowed = messageAllowed(db, patient, type);
+  if (!allowed.ok) { c.delivery = 'blocked'; c.status = 'blocked'; c.blockedReason = allowed.reason; emit(db, 'communication.sent', { communication: c }); return c; }
+  deliver(db, c, { patient });
   if (patient) {
     let conv = db.conversations.find((x) => x.patientId === patientId && x.status !== 'closed');
     if (!conv) {
@@ -64,14 +67,47 @@ export function sendCommunication(db, { patientId, type, body, channel, appointm
   return c;
 }
 
-/** Sends through WhatsApp Cloud API or Twilio SMS when configured; otherwise the message stays in the outbox as 'simulated'. */
-function dispatchToProvider(db, c, patient) {
-  const useWa = c.channel === 'whatsapp' && whatsappReady(); const useSms = c.channel === 'sms' && smsReady();
-  if (!patient?.phone || !(useWa || useSms)) return;
+/** Did this phone number write to us on WhatsApp in the last 24 hours? Then free text is allowed (Meta's service window). */
+export function whatsappSessionOpen(db, phone, now = Date.now()) {
+  const cc = db.settings.locale?.phoneCountryCode || REGION_DIAL;
+  const want = intl(phone, cc);
+  return (db.conversations || []).some((c) => c.channel === 'whatsapp' && intl(c.contactPhone, cc) === want && (c.messages || []).some((m) => m.from === 'patient' && now - new Date(m.at).getTime() < 24 * 3600000));
+}
+
+/** Named values a provider template can use: the patient, the appointment and the clinic. */
+export function templateVars(db, { patient, appointmentId }) {
+  const a = appointmentId ? db.appointments.find((x) => x.id === appointmentId) : null;
+  const vt = a && db.settings.visitTypes.find((v) => v.id === a.visitTypeId);
+  const prov = a && db.settings.providers.find((p) => p.id === a.providerId);
+  const loc = a && (db.settings.locations || []).find((l) => l.id === a.locationId);
+  return {
+    firstName: patient?.firstName || 'there', lastName: patient?.lastName || '', practice: db.settings.practice?.name || '', phone: db.settings.practice?.phone || '',
+    visitType: vt?.name || '', provider: prov?.name || '', location: loc?.name || '', when: a ? fmtWhen(a.start) : '', time: a ? fmtTime(a.start) : '',
+    date: a ? new Date(a.start).toLocaleDateString(REGION_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }) : '', token: a ? (db.visits || []).find((v) => v.appointmentId === a.id)?.token || '' : '',
+  };
+}
+
+/**
+ * Hands a recorded message to WhatsApp or SMS when a provider is connected; otherwise it stays in the outbox as
+ * 'simulated'. WhatsApp outside the 24-hour window needs an approved template; if the clinic has none, the message
+ * falls back to SMS when SMS is connected. Delivery updates (sent → delivered → read / failed) arrive later on
+ * /api/telephony and are matched by providerMessageId.
+ */
+export function deliver(db, c, { patient = null, phone = null } = {}) {
+  const to = phone || patient?.phone;
+  const wantWa = c.channel === 'whatsapp' && whatsappReady(db);
+  const wantSms = (c.channel === 'sms' || c.channel === 'whatsapp') && smsReady(db);
+  if (!to || !(wantWa || (c.channel === 'sms' && wantSms))) return Promise.resolve(c);
   c.delivery = 'queued';
-  const to = intl(patient.phone, db.settings.locale?.phoneCountryCode || REGION_DIAL);
-  (useWa ? sendWhatsApp(to, c.body) : sendSms(to, c.body))
-    .then(() => { c.delivery = 'sent'; }).catch((e) => { c.delivery = 'failed'; c.deliveryError = e.message; });
+  const digits = intl(to, db.settings.locale?.phoneCountryCode || REGION_DIAL);
+  const vars = { ...templateVars(db, { patient, appointmentId: c.appointmentId }), ...(c.meta?.vars || {}) };
+  const lang = patient?.preferredLanguage || c.lang || db.settings.locale?.defaultLanguage || 'en';
+  const ok = (r) => { c.delivery = 'sent'; c.provider = r.provider; c.providerMessageId = r.messageId; if (r.template) c.template = r.template; c.deliveredVia = r.provider === 'whatsapp_cloud' ? 'whatsapp' : 'sms'; return c; };
+  const fail = (e) => { c.delivery = 'failed'; c.deliveryError = e.message; return c; };
+  const viaSms = () => sendSms(db, digits, c.body, { type: c.type, vars }).then(ok, fail);
+  if (!wantWa) return viaSms();
+  return sendWhatsApp(db, digits, c.body, { type: c.type, vars, lang, sessionOpen: whatsappSessionOpen(db, to) })
+    .then(ok, (e) => (e.code === 'NO_TEMPLATE' && wantSms ? viaSms().then((r) => { r.fallback = 'whatsapp needs a template; sent by SMS'; return r; }) : fail(e)));
 }
 
 export function typeLabel(type) {

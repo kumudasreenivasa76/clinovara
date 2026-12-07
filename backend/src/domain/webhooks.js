@@ -10,7 +10,7 @@ export const EVENTS = [
   'appointment.booked', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.confirmed',
   'patient.created', 'patient.updated', 'patient.arrived', 'visit.ready', 'visit.completed',
   'forms.completed', 'consent.signed', 'treatment_plan.created', 'conversation.escalated', 'communication.sent', 'payment.recorded',
-  'ehr.export', 'call.ended', 'test.ping',
+  'ehr.export', 'call.ended', 'consent.changed', 'patient.erased', 'message.received', 'message.status', 'test.ping',
 ];
 
 let inFlight = [];

@@ -17,7 +17,7 @@ for (const path of ['/verify', '/signup/verify', '/register']) r.post(path, rate
 async function deliver({ channel, to, code, purpose, dial = REGION_DIAL }) {
   if (channel === 'email') {
     if (mailConfigured()) { const m = codeEmail(code, purpose); await sendEmail({ to, ...m }); return {}; }
-  } else if (smsConfigured()) { await sendSms(intl(to, dial), `${code} is your Clinovara verification code. It expires in 10 minutes.`); return {}; }
+  } else if (smsConfigured()) { await sendSms(null, intl(to, dial), `${code} is your Clinovara verification code. It expires in 10 minutes.`, { type: 'otp', vars: { code } }); return {}; }
   if (canShowDevCodes(channel)) return { devCode: code, note: `No ${channel === 'email' ? 'email' : 'SMS'} provider is connected in this build, so the code is shown here.` };
   throw new HttpError(503, channel === 'email' ? 'Email delivery is not available right now. Please try again later.' : 'Mobile codes are not available yet. Use your email instead.');
 }

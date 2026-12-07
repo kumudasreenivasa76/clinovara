@@ -224,7 +224,14 @@ describe('patients, FHIR and integrations', () => {
     const ravi = (await api('GET', '/api/patients?q=Ravi')).body[0];
     expect(ravi.phone).toBe('9900011122'); expect(ravi.dob).toBe('1985-08-15'); expect(ravi.locationId).toBe('loc_whitefield');
   });
-  it('serves FHIR by API key, or by clinic slug while no key is set', async () => {
+  it('never serves a real clinic\'s FHIR data without its API key, and keeps the call API behind it too', async () => {
+    const other = await signup({ name: 'O', email: 'o@example.in', password: 'secret123', clinicName: 'Other Dental' });
+    expect(other.status).toBe(201);
+    expect((await raw('GET', '/api/fhir/Patient?t=other-dental')).status).toBe(401);
+    expect((await raw('POST', '/api/calls', { phone: '9845000000' }, { 'x-tenant': 'other-dental' })).status).toBe(401);
+    expect((await raw('POST', '/api/calls', { phone: '9845000000' }, { 'x-tenant': 'smilecare' })).status).toBe(201); // demo clinic stays open
+  });
+  it('serves FHIR by API key, or by clinic slug for the demo clinic while no key is set', async () => {
     expect((await raw('GET', '/api/fhir/Patient')).status).toBe(401);
     const open = await raw('GET', '/api/fhir/Patient?t=smilecare&phone=9845011001');
     expect(open.status).toBe(200); expect(open.body.total).toBe(1);
@@ -385,11 +392,25 @@ describe('roles and providers', () => {
     const calls = []; const restore = stubFetch(calls);
     try {
       await withEnv({ WHATSAPP_TOKEN: 'wa', WHATSAPP_PHONE_ID: '123' }, async () => {
-        const c = sendCommunication(db, { patientId: 'p1', type: 'reminder', body: 'See you tomorrow', channel: 'whatsapp' });
+        // Outside the 24-hour window Meta only delivers an approved template: with none set, nothing is sent.
+        const none = sendCommunication(db, { patientId: 'p1', type: 'reminder', body: 'See you tomorrow', channel: 'whatsapp' });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(calls.length).toBe(0); expect(none.delivery).toBe('failed'); expect(none.deliveryError).toMatch(/template/);
+        // With the clinic's approved template, the message goes as that template, filled from the message.
+        db.settings.integrations.messaging.whatsapp = { template: { name: 'clinic_update', params: ['firstName', 'message'] } };
+        const c = sendCommunication(db, { patientId: 'p1', type: 'reminder', body: 'See you tomorrow\nat 10', channel: 'whatsapp' });
         await new Promise((r) => setTimeout(r, 20));
         expect(calls[0].url).toBe('https://graph.facebook.com/v20.0/123/messages');
-        expect(JSON.parse(calls[0].init.body).to).toBe('919845012345');
+        const sent = JSON.parse(calls[0].init.body);
+        expect(sent.to).toBe('919845012345'); expect(sent.type).toBe('template'); expect(sent.template.name).toBe('clinic_update');
+        expect(sent.template.components[0].parameters.map((x) => x.text)).toEqual(['A', 'See you tomorrow · at 10']); // Meta refuses line breaks in parameters
         expect(c.delivery).toBe('sent');
+        // Inside the window (the patient just wrote), the reply is plain text.
+        db.conversations = [{ channel: 'whatsapp', contactPhone: '9845012345', messages: [{ from: 'patient', at: new Date().toISOString() }] }];
+        sendCommunication(db, { patientId: 'p1', type: 'custom', body: 'Hello', channel: 'whatsapp' });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(JSON.parse(calls[1].init.body).type).toBe('text');
+        db.conversations = [];
       });
     } finally { restore(); }
     const realFetch = global.fetch;
@@ -398,7 +419,7 @@ describe('roles and providers', () => {
       await withEnv({ WHATSAPP_TOKEN: 'wa', WHATSAPP_PHONE_ID: '123' }, async () => {
         const c = sendCommunication(db, { patientId: 'p1', type: 'reminder', body: 'x', channel: 'whatsapp' });
         await new Promise((r) => setTimeout(r, 20));
-        expect(c.delivery).toBe('failed');
+        expect(c.delivery).toBe('failed'); expect(c.deliveryError).toMatch(/WhatsApp/);
       });
     } finally { global.fetch = realFetch; }
   });

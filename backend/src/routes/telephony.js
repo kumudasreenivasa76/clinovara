@@ -1,9 +1,10 @@
 /**
- * Webhooks the providers call: WhatsApp Cloud API (Meta) and Twilio (SMS and voice).
+ * Webhooks the providers call: WhatsApp Cloud API (Meta), Twilio (SMS and voice) and MSG91 (India SMS delivery reports).
  *
  * Security: nothing here is trusted until the provider's signature checks out —
  *   Meta signs the raw body with the app secret (X-Hub-Signature-256, HMAC-SHA256),
- *   Twilio signs the URL plus form fields with the auth token (X-Twilio-Signature, HMAC-SHA1).
+ *   Twilio signs the URL plus form fields with the auth token (X-Twilio-Signature, HMAC-SHA1),
+ *   MSG91 does not sign, so its URL must carry the shared MSG91_WEBHOOK_TOKEN (header x-webhook-token or ?token=).
  * In production a missing secret refuses the request; locally (no secret) requests are accepted for testing.
  *
  * Which clinic: by the number the patient contacted — the clinic's WhatsApp phone number ID or its Twilio number in
@@ -118,6 +119,62 @@ r.post('/twilio/status', requireTwilio, (req, res) => {
   const hit = sid && req.registry.findTenant((db) => db.communications.some((c) => c.providerMessageId === sid));
   if (hit) { const store = req.registry.tenantStore(hit.tenant.id); applyStatus(store.db, { providerMessageId: sid, status: b.MessageStatus || b.SmsStatus, error: b.ErrorCode ? `Twilio error ${b.ErrorCode}` : '' }); store.save(); }
   res.sendStatus(204);
+});
+
+// ── MSG91 delivery reports (India SMS) ─────────────────────────────────────────────────────────────────────────
+// MSG91 does not sign webhooks, so the URL carries a shared secret: either the custom header "x-webhook-token"
+// (set in MSG91 → Webhook → headers) or ?token= on the URL. It must equal MSG91_WEBHOOK_TOKEN.
+export function msg91TokenOk(req) {
+  const want = env('MSG91_WEBHOOK_TOKEN');
+  if (!want) return !isProd();
+  const got = String(req.get('x-webhook-token') || req.query.token || '');
+  return !!got && safeEqual(got, want);
+}
+
+// MSG91 status codes: 0 sent, 1 delivered, 2 failed, 9 NDNC (promotional to a DND number), 16/25/26 rejected,
+// 17 blocked number, 20 country blocked. Pending messages get no report.
+const MSG91_STATUS = { 0: 'sent', 1: 'delivered', 2: 'failed', 9: 'failed', 16: 'failed', 17: 'failed', 20: 'failed', 25: 'failed', 26: 'failed' };
+const MSG91_REASON = { 9: 'The number is on the Do Not Disturb list (promotional SMS)', 16: 'Rejected by the operator', 17: 'The number is blocked', 20: 'Country code blocked', 25: 'Rejected by the operator', 26: 'Rejected by the operator' };
+const EVENT_STATUS = { sent: 'sent', delivered: 'delivered', failed: 'failed', rejected: 'failed', undelivered: 'failed', blocked: 'failed' };
+
+/**
+ * Accepts every MSG91 report shape and returns [{ requestId, status, error }]:
+ *   v2 (form or JSON): data = '[{"requestId":"…","report":[{"number":"91…","status":"1","desc":"DELIVERED"}]}]'
+ *   v3 / new webhook (JSON, one object or an array): { requestId, status: "1", telNum, event: "delivered", failureReason }
+ */
+export function parseMsg91Reports(body) {
+  let items = body;
+  if (items && typeof items === 'object' && !Array.isArray(items) && items.data !== undefined && !items.requestId) items = items.data;
+  if (typeof items === 'string') { try { items = JSON.parse(items); } catch { return []; } }
+  if (!Array.isArray(items)) items = items ? [items] : [];
+  const out = [];
+  const one = (requestId, x) => {
+    if (!requestId) return;
+    const code = String(x.status ?? '').trim();
+    const word = String(x.event || x.eventName || x.desc || '').toLowerCase();
+    const status = MSG91_STATUS[code] || EVENT_STATUS[word] || null;
+    if (!status) return;
+    const error = status === 'failed' ? String(x.failureReason || x.failedReason || MSG91_REASON[code] || x.desc || '').slice(0, 200) : '';
+    out.push({ requestId: String(requestId), status, error });
+  };
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    if (Array.isArray(it.report)) for (const rep of it.report) one(it.requestId, rep || {});
+    else one(it.requestId, it);
+  }
+  return out.slice(0, 1000);
+}
+
+r.post('/msg91/dlr', (req, res) => {
+  if (!msg91TokenOk(req)) return res.sendStatus(401);
+  let updated = 0;
+  for (const rep of parseMsg91Reports(req.body)) {
+    const hit = req.registry.findTenant((db) => db.communications.some((c) => c.providerMessageId === rep.requestId));
+    if (!hit) continue;
+    const store = req.registry.tenantStore(hit.tenant.id);
+    if (applyStatus(store.db, { providerMessageId: rep.requestId, status: rep.status, error: rep.error })) { store.save(); updated++; }
+  }
+  res.json({ ok: true, updated });
 });
 
 // ── Twilio Voice ────────────────────────────────────────────────────────────────────────────────────────────────

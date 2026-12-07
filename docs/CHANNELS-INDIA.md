@@ -49,6 +49,13 @@ TRAI's DLT rules mean every SMS must match a template registered on a DLT portal
 **Set on Railway:**
 - `MSG91_AUTH_KEY`.
 - `MSG91_OTP_TEMPLATE_ID`, the flow for login codes, with variable `code`.
+- `MSG91_WEBHOOK_TOKEN`, a long random string (for example from `openssl rand -hex 24`). It protects the delivery-report webhook.
+
+**Delivery reports (MSG91 → Webhook):**
+- Add an SMS delivery-report webhook pointing at `https://<your app>/api/telephony/msg91/dlr`, content type JSON.
+- Add a custom header `x-webhook-token` whose value is your `MSG91_WEBHOOK_TOKEN`. MSG91 does not sign its webhooks, so requests without this token are refused.
+- Any of MSG91's payload versions works (v2 form with `data`, v3 JSON, or the new webhook template). Include at least `requestId`, `status` and `failureReason`.
+- Each SMS then moves from Sent to Delivered or Failed in the patient's messages. Failures show the reason, such as a DND number or an inactive DLT template.
 
 **In Clinovara Settings:**
 - Set the SMS provider to MSG91 and enter the sender ID and entity ID.
@@ -97,7 +104,7 @@ TRAI's DLT rules mean every SMS must match a template registered on a DLT portal
 - They can erase the patient's personal details. Visits, payments and clinical notes are kept, as the law requires.
 
 **Webhooks and APIs**
-- Webhooks only accept requests signed by Meta (HMAC-SHA256) or Twilio (HMAC-SHA1). In production, a missing secret refuses all requests.
+- Webhooks only accept requests signed by Meta (HMAC-SHA256) or Twilio (HMAC-SHA1), or, for MSG91, which does not sign, requests carrying the shared `MSG91_WEBHOOK_TOKEN`. In production, a missing secret refuses all requests.
 - FHIR patient data and the call API always need the clinic's API key. Only the sample demo clinic is open without one.
 
 **Browser security**

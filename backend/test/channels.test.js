@@ -142,6 +142,37 @@ describe('SMS in India (MSG91 with DLT templates)', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(c.delivery).toBe('failed'); expect(c.deliveryError).toMatch(/DLT template/);
   });
+
+  it('takes MSG91 delivery reports only with the shared token, in any of MSG91\'s payload shapes', async () => {
+    process.env.MSG91_AUTH_KEY = 'msg91-key'; process.env.MSG91_WEBHOOK_TOKEN = 'dlr-secret-123';
+    const d = db(); const p = d.patients.find((x) => x.phone === '9845011004');
+    d.settings.integrations.messaging.sms = { provider: 'msg91', senderId: 'SMLCRE', templates: { recall: { id: '1207160000000000001', params: ['firstName'] } } };
+    const a = sendCommunication(d, { patientId: p.id, type: 'recall', body: 'Check-up', channel: 'sms' });
+    const b = sendCommunication(d, { patientId: p.id, type: 'recall', body: 'Check-up again', channel: 'sms' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(a.providerMessageId).toMatch(/^msg91-/); expect(b.providerMessageId).toMatch(/^msg91-/);
+
+    // v2: form body whose "data" field is a JSON array of requests, each with a report list
+    const v2 = { data: JSON.stringify([{ senderId: 'SMLCRE', requestId: a.providerMessageId, report: [{ number: '919845011004', status: '1', desc: 'DELIVERED' }] }]) };
+    expect((await http('POST', '/api/telephony/msg91/dlr', { body: v2, form: true })).status).toBe(401);
+    expect((await http('POST', '/api/telephony/msg91/dlr', { body: v2, form: true, headers: { 'x-webhook-token': 'wrong' } })).status).toBe(401);
+    expect(a.deliveryStatus).not.toBe('delivered');
+    const ok = await http('POST', '/api/telephony/msg91/dlr', { body: v2, form: true, headers: { 'x-webhook-token': 'dlr-secret-123' } });
+    expect(ok.status).toBe(200); expect(ok.body.updated).toBe(1); expect(a.deliveryStatus).toBe('delivered');
+
+    // New webhook template: flat JSON, token on the URL; NDNC (9) is a failure with a readable reason
+    const flat = { requestId: b.providerMessageId, status: '9', telNum: '919845011004', event: 'failed', failureReason: '' };
+    expect((await http('POST', '/api/telephony/msg91/dlr?token=dlr-secret-123', { body: flat })).body.updated).toBe(1);
+    expect(b.deliveryStatus).toBe('failed'); expect(b.delivery).toBe('failed'); expect(b.deliveryError).toMatch(/Do Not Disturb/);
+
+    // A late "sent" never downgrades a delivered message; unknown request IDs are ignored
+    await http('POST', '/api/telephony/msg91/dlr?token=dlr-secret-123', { body: [{ requestId: a.providerMessageId, status: '0' }, { requestId: 'nope', status: '1' }] });
+    expect(a.deliveryStatus).toBe('delivered');
+
+    // In production with no token configured, every report is refused
+    delete process.env.MSG91_WEBHOOK_TOKEN; process.env.NODE_ENV = 'production';
+    expect((await http('POST', '/api/telephony/msg91/dlr', { body: flat })).status).toBe(401);
+  });
 });
 
 describe('Phone calls (Twilio Voice)', () => {

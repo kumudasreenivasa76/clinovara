@@ -128,7 +128,7 @@ export function channelStatus(db) {
   const m = messagingCfg(db);
   return {
     whatsapp: { credentials: !!env('WHATSAPP_TOKEN'), phoneNumberId: !!whatsappPhoneId(db), webhookSecret: !!env('WHATSAPP_APP_SECRET'), verifyToken: !!env('WHATSAPP_VERIFY_TOKEN'), generalTemplate: !!templateFor(m.whatsapp, '__general__'), templates: Object.keys(m.whatsapp?.templates || {}) },
-    sms: { provider: smsProvider(db), msg91: msg91Ready(), twilio: twilioReady(), senderId: m.sms?.senderId || m.sms?.from || env('TWILIO_FROM') || '', dltTemplates: Object.keys(m.sms?.templates || {}), generalTemplate: !!m.sms?.template?.id },
+    sms: { provider: smsProvider(db), msg91: msg91Ready(), deliveryToken: !!env('MSG91_WEBHOOK_TOKEN'), twilio: twilioReady(), senderId: m.sms?.senderId || m.sms?.from || env('TWILIO_FROM') || '', dltTemplates: Object.keys(m.sms?.templates || {}), generalTemplate: !!m.sms?.template?.id },
     voice: { twilio: twilioReady(), number: m.voice?.number || '', forwardTo: m.voice?.forwardTo || '', publicUrl: publicBase() },
   };
 }

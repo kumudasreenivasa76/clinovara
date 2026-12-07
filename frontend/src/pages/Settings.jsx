@@ -355,6 +355,7 @@ function ChannelsCard({ cfg, status, onSaved }) {
             {item(!!ch?.sms.provider, ch?.sms.provider ? `Provider: ${ch.sms.provider === 'msg91' ? 'MSG91' : 'Twilio'}` : 'MSG91 or Twilio keys on the server')}
             {item(!!ch?.sms.senderId, 'DLT sender ID (header) registered')}
             {item(ch?.sms.dltTemplates.length || ch?.sms.generalTemplate, 'DLT templates registered for your messages')}
+            {ch?.sms.provider === 'msg91' && item(ch?.sms.deliveryToken, 'Delivery-report token on the server (MSG91_WEBHOOK_TOKEN)')}
           </div>
           <div className="col gap-6"><b className="small">Phone calls</b>
             {item(ch?.voice.twilio, 'Twilio keys on the server')}
@@ -363,12 +364,13 @@ function ChannelsCard({ cfg, status, onSaved }) {
             {item(!!ch?.voice.publicUrl, 'Public address set (CLINOVARA_PUBLIC_URL)')}
           </div>
         </div>
-        <details className="setup-more"><summary className="small strong">Webhook addresses to paste into Meta and Twilio</summary><div className="col gap-6" style={{ paddingTop: 8 }}>
+        <details className="setup-more"><summary className="small strong">Webhook addresses to paste into Meta, Twilio and MSG91</summary><div className="col gap-6" style={{ paddingTop: 8 }}>
           {hook('WhatsApp (Meta app → WhatsApp → Configuration)', '/api/telephony/whatsapp')}
           {hook('Twilio number → A call comes in', '/api/telephony/twilio/voice')}
           {hook('Twilio number → Call status changes', '/api/telephony/twilio/voice/status')}
           {hook('Twilio number → A message comes in', '/api/telephony/twilio/sms')}
-          <div className="tiny muted">Every request is checked against the provider's signature, so these addresses are safe to share with Meta and Twilio.</div>
+          {hook('MSG91 → Webhook → SMS delivery report', '/api/telephony/msg91/dlr')}
+          <div className="tiny muted">Meta and Twilio requests are checked against the provider's signature. MSG91 does not sign its webhooks, so in MSG91 add a header named <code className="mono">x-webhook-token</code> whose value is your MSG91_WEBHOOK_TOKEN; reports without it are refused.</div>
         </div></details>
         <div className="grid two">
           <Field label="WhatsApp phone number ID" hint="Meta app → WhatsApp → API setup"><input className="input mono" value={m.whatsapp?.phoneNumberId || ''} onChange={(e) => set('whatsapp.phoneNumberId', e.target.value.trim())} placeholder="1234567890123" /></Field>

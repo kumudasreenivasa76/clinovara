@@ -152,7 +152,7 @@ r.patch('/:id/notes/:noteId', (req, res) => {
 r.get('/:id/consent-template', (req, res) => {
   const db = req.db; const p = find(db.patients, req.params.id, 'Patient');
   const procedure = str(req.query.procedure, 200) || 'the proposed dental treatment';
-  const dentist = provName(db, req.query.providerId || req.membership?.providerId) || 'my dentist';
+  const dentist = provName(db, req.query.providerId || req.membership?.providerId || todaysAppointment(db, p.id)?.providerId) || 'The dentist';
   const clinic = db.settings.practice?.name || 'the clinic';
   const date = new Date().toLocaleDateString(REGION_LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
   res.json({ text: `I, ${fullName(p)}, agree to ${procedure} at ${clinic}.\n\n${dentist} has explained to me, in a language I understand, what the treatment involves, why it is advised, the expected benefits, the possible risks and side effects (such as pain, swelling, bleeding, infection or numbness), the alternatives including no treatment, and the estimated cost.\n\nI have had the chance to ask questions and they were answered. I understand I can change my mind before the treatment starts.\n\nDate: ${date}` });

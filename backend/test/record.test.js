@@ -68,6 +68,7 @@ describe('patient record', () => {
     const p = db().patients.find((x) => x.phone === '9845011002');
     const tpl = await http('GET', `/api/patients/${p.id}/consent-template?procedure=Root%20canal%20treatment`, { token: desk });
     expect(tpl.body.text).toMatch(/Root canal treatment/); expect(tpl.body.text).toMatch(new RegExp(p.firstName));
+    expect(tpl.body.text).not.toMatch(/\n\nmy dentist/); // a sentence never starts in lower case
     expect((await http('POST', `/api/patients/${p.id}/signed-consent`, { token: desk, body: { text: tpl.body.text, signature: 'not-an-image' } })).status).toBe(400);
     const doc = await http('POST', `/api/patients/${p.id}/signed-consent`, { token: desk, body: { procedure: 'Root canal treatment', text: tpl.body.text, signature: SIG, signerRole: 'guardian', signerName: 'Asha Patil' } });
     expect(doc.status).toBe(201);

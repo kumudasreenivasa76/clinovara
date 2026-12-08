@@ -25,9 +25,11 @@ r.put('/', (req, res) => {
   const body = req.body || {};
   const s = req.db.settings;
   const prevNext = Number(s.billing?.nextNumber) || 1;
-  for (const key of ['practice', 'locale', 'locations', 'providers', 'visitTypes', 'faqs', 'escalationKeywords', 'rules', 'templates', 'consentText', 'paymentModes', 'insuranceOptions', 'holidays', 'marketing', 'afterHours', 'aftercare', 'procedures', 'fees', 'assistant', 'billing', 'goals']) {
-    if (body[key] !== undefined) s[key] = ['practice', 'rules', 'locale'].includes(key) ? { ...s[key], ...body[key] } : body[key];
+  for (const key of ['practice', 'locale', 'locations', 'providers', 'visitTypes', 'faqs', 'escalationKeywords', 'rules', 'templates', 'consentText', 'paymentModes', 'insuranceOptions', 'holidays', 'marketing', 'afterHours', 'aftercare', 'procedures', 'fees', 'assistant', 'billing', 'goals', 'frontDesk', 'chairside']) {
+    if (body[key] !== undefined) s[key] = ['practice', 'rules', 'locale', 'frontDesk', 'chairside'].includes(key) ? { ...s[key], ...body[key] } : body[key];
   }
+  if (body.frontDesk !== undefined) s.frontDesk = { simple: body.frontDesk?.simple !== false };
+  if (body.chairside !== undefined) s.chairside = { simple: body.chairside?.simple !== false };
   if (!Array.isArray(s.visitTypes) || !s.visitTypes.length) bad('At least one visit type is required');
   if (!Array.isArray(s.locations) || !s.locations.length) bad('At least one branch is required');
   for (const vt of s.visitTypes) { vt.keywords = vt.keywords || []; vt.durationMin = Number(vt.durationMin) || 30; vt.fee = Number(vt.fee) || 0; }

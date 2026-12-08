@@ -1,6 +1,6 @@
 import Logo from './components/Logo.jsx';
 import React, { useEffect, useState } from 'react';
-import { IconWorld, IconPhoneCall, IconEye, IconLayoutDashboard, IconMessages, IconCalendarEvent, IconClipboardText, IconDeviceDesktop, IconDental, IconSend, IconChartBar, IconSettings, IconPhone, IconUsers, IconStethoscope, IconDeviceTv, IconBuildingHospital, IconSpeakerphone, IconRocket, IconLogout, IconChevronDown, IconHeadset, IconHome, IconSunrise, IconMessageCircle } from '@tabler/icons-react';
+import { IconWorld, IconPhoneCall, IconEye, IconLayoutDashboard, IconMessages, IconCalendarEvent, IconClipboardText, IconDeviceDesktop, IconDental, IconSend, IconChartBar, IconSettings, IconPhone, IconUsers, IconStethoscope, IconDeviceTv, IconBuildingHospital, IconSpeakerphone, IconRocket, IconLogout, IconChevronDown, IconHeadset, IconHome, IconSunrise, IconMessageCircle, IconHandClick } from '@tabler/icons-react';
 import { ToastProvider } from './components/ui.jsx';
 import PublicSite from './pages/PublicSite.jsx';
 import { get, post, getToken, setToken, setTenant } from './lib/api.js';
@@ -32,6 +32,9 @@ import PatientPortal from './pages/PatientPortal.jsx';
 import Forms from './pages/Forms.jsx';
 import Auth from './pages/Auth.jsx';
 import Landing from './pages/Landing.jsx';
+import SimpleDesk from './pages/SimpleDesk.jsx';
+import ChairScreen from './pages/ChairScreen.jsx';
+import { appKind } from './lib/pwa.js';
 import { u } from './lib/region.js';
 
 function useHash() {
@@ -78,7 +81,11 @@ export function useSession() {
   const refresh = async () => {
     if (!getToken()) { setState({ loading: false, me: null }); return null; }
     try { const me = await get('/api/auth/me'); setState({ loading: false, me }); return me; }
-    catch { setToken(''); setState({ loading: false, me: null }); return null; }
+    catch (e) {
+      // Only a rejected session logs out. No internet (common on clinic Wi-Fi) keeps the login and offers to retry.
+      if (e.status === 401 || e.status === 403) { setToken(''); setState({ loading: false, me: null }); return null; }
+      setState({ loading: false, me: null, offline: true }); return null;
+    }
   };
   useEffect(() => { refresh(); }, []); // eslint-disable-line
   const login = (me) => { setToken(me.token); setState({ loading: false, me }); };
@@ -96,6 +103,9 @@ function Shell({ hash, session }) {
   const [onboarding, setOnboarding] = useState(null);
   const [branch, setBranch] = useBranch();
   const [menu, setMenu] = useState(false);
+  // Simple front desk screen: on by default for front desk staff; the owner can switch it off in Settings.
+  const [simpleOn, setSimpleOn] = useState(() => { try { return localStorage.getItem('cv-desk-simple') !== '0'; } catch { return true; } });
+  const [chairOn, setChairOn] = useState(() => { try { return localStorage.getItem('cv-chair-simple') !== '0'; } catch { return true; } });
   useEffect(() => {
     let alive = true;
     const tick = async () => {
@@ -103,6 +113,8 @@ function Shell({ hash, session }) {
         const [h, s, convs, ob] = await Promise.all([get('/api/health'), get('/api/settings'), get('/api/conversations'), me.canManage ? get('/api/onboarding') : Promise.resolve(null)]);
         if (!alive) return;
         setLocale(s.locale);
+        const simple = s.frontDesk?.simple !== false; setSimpleOn(simple); try { localStorage.setItem('cv-desk-simple', simple ? '1' : '0'); } catch { /* ignore */ }
+        const chair = s.chairside?.simple !== false; setChairOn(chair); try { localStorage.setItem('cv-chair-simple', chair ? '1' : '0'); } catch { /* ignore */ }
         setHealth({ ...h, practice: s.practice.name, locations: s.locations.map((l) => ({ id: l.id, name: l.name })) });
         setOnboarding(ob);
         let approvals = 0; let callbacks = 0;
@@ -118,6 +130,19 @@ function Shell({ hash, session }) {
 
   const route = hash.split('?')[0];
   if (route === '#/onboarding') return hash.includes('all=1') ? <Onboarding session={session} /> : <Setup session={session} />;
+  const fullChosen = (() => { try { return sessionStorage.getItem('cv-desk-full') === '1'; } catch { return false; } })();
+  const openFull = (to) => { if (typeof to !== 'string') to = '#/home'; try { sessionStorage.setItem('cv-desk-full', '1'); } catch { /* ignore */ } navigate(to); };
+  const openSimple = () => { try { sessionStorage.removeItem('cv-desk-full'); } catch { /* ignore */ } navigate('#/desk'); };
+  if (ws === 'front_desk' && (route === '#/desk' || (route === '#/home' && simpleOn && !fullChosen))) {
+    return <SimpleDesk me={me} branch={branch} onFull={openFull} onLogout={realWs === 'front_desk' ? logout : null} />;
+  }
+  // Dentist: the chairside screen on landing (not when a sidebar link or deep link asks for a dashboard tab).
+  const chairFull = (() => { try { return sessionStorage.getItem('cv-chair-full') === '1'; } catch { return false; } })();
+  const openChairFull = () => { try { sessionStorage.setItem('cv-chair-full', '1'); } catch { /* ignore */ } navigate('#/doctor?tab=today'); };
+  const openChair = () => { try { sessionStorage.removeItem('cv-chair-full'); } catch { /* ignore */ } navigate('#/chair'); };
+  if (ws === 'doctor' && (route === '#/chair' || (route === '#/doctor' && !hash.includes('?') && chairOn && !chairFull))) {
+    return <ChairScreen me={me} onFull={openChairFull} onLogout={realWs === 'doctor' ? logout : null} />;
+  }
   const visible = NAV.filter((n) => n.ws.includes(ws) && (!n.manage || me.canManage));
   const sidebarItems = NAV.filter((n) => (n.sidebarWs || n.ws).includes(ws) && (!n.manage || me.canManage));
   const item = visible.find((n) => route === n.to || route.startsWith(n.to + '/')) || NAV.find((n) => (route === n.to) && me.canManage) || visible.find((n) => n.to === WS_HOME[ws]) || visible[0];
@@ -185,6 +210,8 @@ function Shell({ hash, session }) {
             <i>/</i><b>{crumbLabel}</b>
           </div>
           <div className="topbar-tools">
+            {ws === 'doctor' && <button className="sd-desk-btn ch-btn" onClick={openChair} title="The patient in your chair and who is next"><IconHandClick size={16} />Chairside screen</button>}
+            {ws === 'front_desk' && <button className="sd-desk-btn" onClick={openSimple} title="Big buttons, pictures and read-aloud"><IconHandClick size={16} />Simple screen</button>}
             {ws !== 'doctor' && locations.length > 1 && (
               <label className="tb-select" title="Branch shown on Arrivals, Schedule, Patients and Insights">
                 <IconBuildingHospital size={16} />
@@ -212,6 +239,22 @@ function Shell({ hash, session }) {
   );
 }
 
+/** Shown when the server cannot be reached; the login is kept. */
+function Offline({ onRetry }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const on = () => onRetry(); window.addEventListener('online', on); return () => window.removeEventListener('online', on); }, []); // eslint-disable-line
+  return (
+    <div className="sd-offline">
+      <Logo size={64} />
+      <h1>No internet connection</h1>
+      <p>Check the clinic Wi-Fi, then try again. You are still logged in.</p>
+      <p lang="hi">इंटरनेट नहीं है। वाई-फ़ाई देखें और फिर से कोशिश करें।</p>
+      <p lang="kn">ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ. ವೈ-ಫೈ ನೋಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</p>
+      <button className="sd-btn big" disabled={busy} onClick={async () => { setBusy(true); await onRetry(); setBusy(false); }}>Try again</button>
+    </div>
+  );
+}
+
 export default function App() {
   const hash = useHash();
   const session = useSession();
@@ -229,7 +272,8 @@ export default function App() {
   else if (hash.startsWith('#/invite/')) page = <Auth mode="invite" inviteToken={hash.slice('#/invite/'.length).split('?')[0]} session={session} />;
   else if (hash.startsWith('#/login') || hash.startsWith('#/signup') || hash.startsWith('#/forgot')) page = session.me ? <Shell hash="#/dashboard" session={session} /> : <Auth mode={hash.startsWith('#/signup') ? 'signup' : hash.startsWith('#/forgot') ? 'forgot' : 'login'} session={session} />;
   else if (session.loading) page = <div className="portal"><div className="spin" /></div>;
-  else if (!session.me) page = <Landing hash={hash} />;
+  else if (session.offline) page = <Offline onRetry={session.refresh} />;
+  else if (!session.me) page = appKind() ? <Auth mode="login" session={session} /> : <Landing hash={hash} />;
   else page = <Shell hash={hash === '#/' || hash === '' ? (session.me.tenant?.onboarding?.completed === false && session.me.canManage ? '#/onboarding' : (ROLE_HOME[session.me.role] || (session.me.canManage ? '#/overview' : '#/home'))) : hash} session={session} />;
   return <ToastProvider>{page}</ToastProvider>;
 }

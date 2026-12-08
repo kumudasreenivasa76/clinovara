@@ -1,0 +1,18 @@
+{
+  "id": "/chair/",
+  "name": "Clinovara Dentist",
+  "short_name": "Dentist",
+  "description": "The patient in your chair, who is next, and their full record.",
+  "start_url": "/chair/#/chair",
+  "scope": "/chair/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f7fb",
+  "theme_color": "#0f766e",
+  "icons": [
+    { "src": "/app/chair-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/chair-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/chair-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/app/chair-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

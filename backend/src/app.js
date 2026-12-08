@@ -199,6 +199,33 @@ export function createApp({ registry = createRegistry(), frontendBase = process.
 
   const dist = path.join(here, '..', '..', 'frontend', 'dist');
   if (fs.existsSync(dist)) {
+    // Tablet apps: /desk/ (front desk) and /chair/ (dentist) are the same app, each with its own home-screen manifest and icon.
+    const TABLET_APPS = {
+      desk: { title: 'Front desk', theme: '#2563eb' },
+      chair: { title: 'Dentist', theme: '#0f766e' },
+    };
+    const appPage = (kind) => {
+      const shell = fs.readFileSync(path.join(dist, 'index.html'), 'utf8'); // read each time so a new build is picked up
+      const a = TABLET_APPS[kind];
+      const head = [
+        `<link rel="manifest" href="/app/${kind}.webmanifest" />`,
+        `<meta name="theme-color" content="${a.theme}" />`,
+        '<meta name="mobile-web-app-capable" content="yes" />',
+        '<meta name="apple-mobile-web-app-capable" content="yes" />',
+        '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
+        `<meta name="apple-mobile-web-app-title" content="${a.title}" />`,
+        `<link rel="apple-touch-icon" href="/app/${kind}-180.png" />`,
+        `<meta name="cv-app" content="${kind}" />`,
+      ].join('\n    ');
+      return shell.replace('</head>', `    ${head}\n  </head>`).replace('<title>Clinovara</title>', `<title>${a.title} · Clinovara</title>`);
+    };
+    for (const kind of Object.keys(TABLET_APPS)) {
+      app.get(`/${kind}`, (req, res) => {
+        if (!req.path.endsWith('/')) return res.redirect(301, `/${kind}/`);
+        res.set('cache-control', 'no-cache'); res.type('html').send(appPage(kind));
+      });
+    }
+    app.get('/sw.js', (req, res) => { res.set('cache-control', 'no-cache'); res.set('service-worker-allowed', '/'); res.sendFile(path.join(dist, 'sw.js')); });
     app.use(express.static(dist));
     app.get(/^(?!\/api).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
   }

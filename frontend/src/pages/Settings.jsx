@@ -185,6 +185,13 @@ export default function Settings({ hash, me, session }) {
               <Field label="Emergency line"><input className="input" value={s.afterHours?.emergency || ''} onChange={(e) => up({ afterHours: { ...(s.afterHours || {}), emergency: e.target.value } })} /></Field>
               <Field label="Mark as no-show after (minutes past start, if not checked in)" hint="The patient is messaged to rebook and a callback is created"><input className="input" type="number" value={s.rules.noShowAfterMinutes ?? 20} onChange={(e) => up({ rules: { ...s.rules, noShowAfterMinutes: Number(e.target.value) } })} /></Field>
             </Body></Card>
+            <Card title="Simple tablet screens"><Body className="col">
+              <label className="check small"><input type="checkbox" checked={s.frontDesk?.simple !== false} onChange={(e) => up({ frontDesk: { ...(s.frontDesk || {}), simple: e.target.checked } })} />Open the simple front desk screen for front desk staff</label>
+              <div className="tiny muted">Big buttons, pictures and few words, in English, Hindi or Kannada, with read-aloud.</div>
+              <label className="check small"><input type="checkbox" checked={s.chairside?.simple !== false} onChange={(e) => up({ chairside: { ...(s.chairside || {}), simple: e.target.checked } })} />Open the chairside screen for dentists</label>
+              <div className="tiny muted">The patient in the chair with their alerts, one tap to the record, prescription and Finish visit, and who is next.</div>
+              <div className="tiny muted">Staff can always tap Full view for the complete system, and owners and admins always see it. Each screen can be saved on a tablet's home screen as its own app: open <span className="mono">/desk/</span> or <span className="mono">/chair/</span> on the tablet and tap Save on home screen.</div>
+            </Body></Card>
             <Card title="Kiosk & consent"><Body className="col">
               <Field label="Kiosk privacy reset after inactivity (seconds)" hint="The session ends and the screen clears so the next patient never sees the previous one's details."><input className="input" type="number" value={s.rules.kioskResetSeconds} onChange={(e) => up({ rules: { ...s.rules, kioskResetSeconds: Number(e.target.value) } })} /></Field>
               <Field label="Consent text shown on forms and at the kiosk" hint={u('Includes HIPAA Notice of Privacy Practices wording by default.', 'Includes DPDP Act 2023 and ABDM consent wording by default.')}><textarea className="input" style={{ minHeight: 160 }} value={s.consentText} onChange={(e) => up({ consentText: e.target.value })} /></Field>

@@ -176,7 +176,7 @@ export default function DoctorDashboard({ me }) {
 }
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; }
-function ageOf(dob) { return Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)); }
+export function ageOf(dob) { return Math.floor((Date.now() - new Date(dob)) / (365.25 * 86400000)); }
 
 function MyPatients({ providerId, onOpen }) {
   const [q, setQ] = useState('');
@@ -240,10 +240,10 @@ function HelpGuide() {
   );
 }
 
-function ChartDrawer({ patientId, providerId, onClose, onFinish, board }) {
+export function ChartDrawer({ patientId, providerId, onClose, onFinish, board, initialTab: startTab }) {
   const [rx, setRx] = useState(false);
   const row = board.find((r) => r.patient?.id === patientId);
-  const initialTab = new URLSearchParams(window.location.hash.split('?')[1] || '').get('chartTab') || undefined;
+  const initialTab = startTab || new URLSearchParams(window.location.hash.split('?')[1] || '').get('chartTab') || undefined;
   return (
     <>
       <PatientRecord patientId={patientId} role="doctor" providerId={providerId} onClose={onClose} initialTab={initialTab}
@@ -276,7 +276,7 @@ function EhrPanel({ patientId }) {
 }
 
 /** Finish visit: four short steps in plain words. Every part is optional except "Done". */
-function FinishVisit({ row, data, onClose, onDone }) {
+export function FinishVisit({ row, data, onClose, onDone }) {
   const [step, setStep] = useState(0);
   const [f, setF] = useState({ chiefComplaint: row.chiefComplaint || '', findings: '', procedureDone: row.appointment.notes || '', advice: '', medicines: '', plan: [], nextSteps: '', nextVisit: { mode: 'none', visitTypeId: 'vt_followup', inDays: 14, notes: '' }, aftercare: { id: '', body: '' }, closeTheCase: false, closeCase: { outcome: 'resolved', notes: '' }, sendToEhr: true });
   const [ac, setAc] = useState(null);
